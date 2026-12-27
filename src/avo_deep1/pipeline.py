@@ -153,7 +153,10 @@ def run(cfg: PipelineConfig | None = None) -> dict[str, Any]:
             train_mlp(X_train, y_train, X_val, y_val, arch, cfg.seed)
         )
 
-    best_mlp = max(mlp_results, key=lambda r: r.val_metrics["macro_f1"])
+    best_mlp = max(
+        mlp_results,
+        key=lambda r: (r.val_metrics["macro_f1"], -r.n_params),
+    )
     arch_rows = []
     for r in mlp_results:
         arch_rows.append({

@@ -7,6 +7,7 @@ from sklearn.model_selection import train_test_split
 
 from avo_deep1 import config
 
+
 def split_data(
     df: pd.DataFrame,
     seed: int | None = None,
