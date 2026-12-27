@@ -1,19 +1,18 @@
-# Черновик зависимостей.
-# Точные версии зафиксировать после первого успешного запуска на Kaggle.
-pandas
-numpy
-scipy
-matplotlib
-scikit-learn
-gensim
-nltk
-torch
-kaggle
+# Зафиксировано после успешного прогона на CPU (2026-12-27).
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+scikit-learn==1.10.0
+gensim==4.4.0
+nltk==3.10.4
+torch==2.16.0
+kaggle==2.2.6
 
 # Разработка и проверка
-pytest
-flake8
-jupyter
-ipykernel
-papermill
-nbclient
+pytest==8.4.1
+flake8==7.2.0
+jupyter==1.1.1
+ipykernel==6.29.5
+papermill==2.6.0
+nbclient==0.10.2
