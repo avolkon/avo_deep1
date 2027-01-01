@@ -129,8 +129,8 @@ def train_logistic(
     elapsed = time.perf_counter() - t0
     return TrainResult(
         name="logistic_regression",
-        train_metrics=compute_metrics(y_train, pred_tr, prob_tr),
-        val_metrics=compute_metrics(y_val, pred_va, prob_va),
+        train_metrics=compute_metrics(y_train, pred_tr),
+        val_metrics=compute_metrics(y_val, pred_va),
         train_time_sec=elapsed,
         model=clf,
         scaler=scaler,
@@ -262,8 +262,8 @@ def train_mlp(
     elapsed = time.perf_counter() - t0
     return TrainResult(
         name=f"mlp_{arch_key}",
-        train_metrics=compute_metrics(y_train, pred_tr, prob_tr),
-        val_metrics=compute_metrics(y_val, pred_va, prob_va),
+        train_metrics=compute_metrics(y_train, pred_tr),
+        val_metrics=compute_metrics(y_val, pred_va),
         train_time_sec=elapsed,
         history=history,
         model=net,

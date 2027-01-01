@@ -285,7 +285,6 @@ if torch.cuda.is_available():
 """
     cfg = re.sub(r"\nDEV_DATA_DIR:.*\n", "\n", cfg)
     cfg = re.sub(r"DATASET_VERSION: int = \d+\n", "", cfg)
-    cfg = re.sub(r"DATASET_NAME: str = [^\n]+\n", "", cfg)
     return code_cell("§0.2: константы и seed", cfg + tail)
 
 
@@ -306,7 +305,7 @@ def _notebook_data_module() -> str:
         "        return kaggle.resolve()\n"
         "    raise DataLoadError(\n"
         '        "Файл fake_or_real_news.csv не найден в /kaggle/input/. "\n'
-        '        "Подключите к ноутбуку датасет hassanamin/textdb3."\n'
+        '        f"Подключите к ноутбуку датасет {DATASET_NAME}."\n'
         "    )\n\n\n"
         "def validate_dataframe(" + after
     )
@@ -519,10 +518,10 @@ print('macro-F1 val:', best_mlp.val_metrics['macro_f1'])""",
             "§4.4: оценка на test и примеры",
             """prob_log = predict_logistic(log_res, X_test)
 pred_log = prob_to_pred(prob_log)
-m_log = compute_metrics(y_test, pred_log, prob_log)
+m_log = compute_metrics(y_test, pred_log)
 prob_mlp = predict_mlp(best_mlp, X_test)
 pred_mlp = prob_to_pred(prob_mlp)
-m_mlp = compute_metrics(y_test, pred_mlp, prob_mlp)
+m_mlp = compute_metrics(y_test, pred_mlp)
 print('Логрег test macro-F1:', m_log['macro_f1'])
 print('Логрег test accuracy:', m_log['accuracy'])
 print(best_mlp.name, 'test macro-F1:', m_mlp['macro_f1'])
@@ -545,7 +544,7 @@ display(prediction_examples(
     else:
         p = predict_mlp(result, X_test)
     pred = prob_to_pred(p)
-    return compute_metrics(y_test, pred, p)
+    return compute_metrics(y_test, pred)
 
 
 cmp_rows = []

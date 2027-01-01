@@ -68,7 +68,7 @@ def locate_dataset(
 
     raise DataLoadError(
         "Файл fake_or_real_news.csv не найден. "
-        "На Kaggle подключите датасет hassanamin/textdb3 к ноутбуку; "
+        f"На Kaggle подключите датасет {config.DATASET_NAME} к ноутбуку; "
         f"для локальной разработки положите CSV в каталог {dev}/."
     )
 

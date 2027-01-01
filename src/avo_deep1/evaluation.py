@@ -24,7 +24,6 @@ def encode_labels(series: pd.Series) -> np.ndarray:
 def compute_metrics(
     y_true: np.ndarray,
     y_pred: np.ndarray,
-    y_prob_fake: np.ndarray | None = None,
 ) -> dict:
     """
     Считает macro-F1, accuracy и метрики по классам.

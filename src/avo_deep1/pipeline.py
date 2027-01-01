@@ -190,8 +190,8 @@ def run(
     prob_test_mlp = predict_mlp(best_mlp, X_test)
     pred_test_log = prob_to_pred(prob_test_log)
     pred_test_mlp = prob_to_pred(prob_test_mlp)
-    test_metrics_log = compute_metrics(y_test, pred_test_log, prob_test_log)
-    test_metrics_mlp = compute_metrics(y_test, pred_test_mlp, prob_test_mlp)
+    test_metrics_log = compute_metrics(y_test, pred_test_log)
+    test_metrics_mlp = compute_metrics(y_test, pred_test_mlp)
     timings["training"] = time.perf_counter() - t0
 
     examples = prediction_examples(
