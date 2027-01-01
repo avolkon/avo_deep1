@@ -3,12 +3,6 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# ПУСТОЕ МЕСТО ДЛЯ ТОКЕНА KAGGLE API.
-# Токен будет предоставлен позднее. Не вписывать значение в этот файл.
-# Значение читается во время выполнения из переменной окружения
-# KAGGLE_API_TOKEN или из одноимённого секрета Kaggle / Google Colab.
-KAGGLE_API_TOKEN_PLACEHOLDER: str | None = None
-
 SEED: int = 42
 DATASET_NAME: str = "hassanamin/textdb3"
 DATASET_VERSION: int = 1

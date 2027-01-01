@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REF = Path("/cursor/stores/bot/handoff/avo-deep1_v7_final.ipynb")
+REF = Path("/cursor/stores/bot/handoff/avo-deep1_tokenfix.ipynb")
 OUT = ROOT / "notebooks" / "avo_deep1.ipynb"
 SRC = ROOT / "src" / "avo_deep1"
 
