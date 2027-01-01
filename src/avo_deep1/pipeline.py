@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd
 
 from avo_deep1 import config
-from avo_deep1.config import PipelineConfig
 from avo_deep1.data import load_data, locate_dataset
 from avo_deep1.eda import quality_report, summarize
 from avo_deep1.evaluation import (
@@ -44,7 +43,7 @@ def _pick_vector_variant(
     y_val: np.ndarray,
     seed: int,
 ) -> tuple[str, bool, pd.DataFrame]:
-    """Сравнивает 6 вариантов логрегом на validation."""
+    """Сравнивает четыре варианта логрегом на validation."""
     rows = []
     best_name = ""
     best_pca = False
@@ -52,61 +51,69 @@ def _pick_vector_variant(
     best_dim = 10**9
     best_time = 10**9.0
 
-    for rep in ("tfidf", "word2vec", "fasttext"):
-        for use_pca in (False, True):
-            b = bundles[rep]
-            Xtr = get_feature_matrix(b, "train", use_pca)
-            Xva = get_feature_matrix(b, "validation", use_pca)
-            t0 = time.perf_counter()
-            res = train_logistic(Xtr, y_train, Xva, y_val, seed)
-            elapsed = time.perf_counter() - t0
-            vname = variant_name(rep, use_pca)
-            f1 = res.val_metrics["macro_f1"]
-            dim = Xtr.shape[1]
-            rows.append({
-                "variant": vname,
-                "macro_f1_val": f1,
-                "dim": dim,
-                "time_sec": round(elapsed, 3),
-                "explained_var": (
-                    float(b.explained_variance_ratio) if use_pca else None
-                ),
-            })
-            if (
-                f1 > best_f1
-                or (f1 == best_f1 and dim < best_dim)
-                or (f1 == best_f1 and dim == best_dim and elapsed < best_time)
-            ):
-                best_f1 = f1
-                best_name = rep
-                best_pca = use_pca
-                best_dim = dim
-                best_time = elapsed
+    options = [
+        ("tfidf", False),
+        ("tfidf", True),
+        ("word2vec", False),
+        ("fasttext", False),
+    ]
+    for rep, use_pca in options:
+        b = bundles[rep]
+        Xtr = get_feature_matrix(b, "train", use_pca)
+        Xva = get_feature_matrix(b, "validation", use_pca)
+        t0 = time.perf_counter()
+        res = train_logistic(Xtr, y_train, Xva, y_val, seed)
+        elapsed = time.perf_counter() - t0
+        vname = variant_name(rep, use_pca)
+        f1 = res.val_metrics["macro_f1"]
+        dim = Xtr.shape[1]
+        rows.append({
+            "variant": vname,
+            "macro_f1_val": f1,
+            "dim": dim,
+            "time_sec": round(elapsed, 3),
+            "explained_var": (
+                float(b.explained_variance_ratio) if use_pca else None
+            ),
+        })
+        if (
+            f1 > best_f1
+            or (f1 == best_f1 and dim < best_dim)
+            or (f1 == best_f1 and dim == best_dim and elapsed < best_time)
+        ):
+            best_f1 = f1
+            best_name = rep
+            best_pca = use_pca
+            best_dim = dim
+            best_time = elapsed
 
     table = pd.DataFrame(rows).sort_values(
-        "macro_f1_val", ascending=False
+        "macro_f1_val", ascending=False,
     )
     return best_name, best_pca, table
 
 
-def run(cfg: PipelineConfig | None = None) -> dict[str, Any]:
+def run(
+    seed: int | None = None,
+    data_path: Path | None = None,
+) -> dict[str, Any]:
     """
     Запускает полный конвейер и возвращает результаты всех этапов.
 
     Returns:
         Словарь с метриками, конфигурацией и временем этапов.
     """
-    cfg = cfg or PipelineConfig()
-    set_seeds(cfg.seed)
+    seed = config.SEED if seed is None else seed
+    set_seeds(seed)
     timings: dict[str, float] = {}
     t_all = time.perf_counter()
 
     t0 = time.perf_counter()
-    if cfg.data_path:
-        df = load_data(Path(cfg.data_path))
-        data_source = str(cfg.data_path)
+    if data_path is not None:
+        df = load_data(Path(data_path))
+        data_source = str(data_path)
     else:
-        path = locate_dataset(dev_data_dir=cfg.dev_data_dir)
+        path = locate_dataset()
         df = load_data(path)
         data_source = str(path)
     timings["load"] = time.perf_counter() - t0
@@ -116,7 +123,7 @@ def run(cfg: PipelineConfig | None = None) -> dict[str, Any]:
 
     t0 = time.perf_counter()
     df_clean, clean_stats = clean_data(df)
-    splits = split_data(df_clean, cfg.seed)
+    splits = split_data(df_clean, seed)
     check_splits(splits)
     timings["clean_split"] = time.perf_counter() - t0
 
@@ -133,9 +140,9 @@ def run(cfg: PipelineConfig | None = None) -> dict[str, Any]:
     y_test = encode_labels(splits["test"]["label"])
 
     t0 = time.perf_counter()
-    bundles = build_all_representations(tokens, cfg.seed)
+    bundles = build_all_representations(tokens, seed)
     rep_name, use_pca, vec_compare = _pick_vector_variant(
-        bundles, y_train, y_val, cfg.seed,
+        bundles, y_train, y_val, seed,
     )
     timings["vectorization"] = time.perf_counter() - t0
 
@@ -146,11 +153,11 @@ def run(cfg: PipelineConfig | None = None) -> dict[str, Any]:
     chosen_variant = variant_name(rep_name, use_pca)
 
     t0 = time.perf_counter()
-    log_res = train_logistic(X_train, y_train, X_val, y_val, cfg.seed)
+    log_res = train_logistic(X_train, y_train, X_val, y_val, seed)
     mlp_results = []
     for arch in ARCHITECTURES:
         mlp_results.append(
-            train_mlp(X_train, y_train, X_val, y_val, arch, cfg.seed)
+            train_mlp(X_train, y_train, X_val, y_val, arch, seed)
         )
 
     best_mlp = max(
@@ -173,10 +180,10 @@ def run(cfg: PipelineConfig | None = None) -> dict[str, Any]:
         - best_mlp.val_metrics["macro_f1"]
     )
     overfit_note = ""
-    if gap > config.OVERFIT_F1_GAP:
+    if gap > 0.10:
         overfit_note = (
-            f"Разрыв macro-F1 train/val = {gap:.3f} > "
-            f"{config.OVERFIT_F1_GAP}; усилена регуляризация архитектуры C."
+            f"Разрыв macro-F1 train/val = {gap:.3f} > 0.10; "
+            "усилена регуляризация архитектуры C."
         )
 
     prob_test_log = predict_logistic(log_res, X_test)
@@ -192,14 +199,14 @@ def run(cfg: PipelineConfig | None = None) -> dict[str, Any]:
         y_test,
         pred_test_mlp,
         prob_test_mlp,
-        seed=cfg.seed,
+        seed=seed,
     )
 
     timings["total"] = time.perf_counter() - t_all
     split_sizes = {k: len(v) for k, v in splits.items()}
 
     return {
-        "seed": cfg.seed,
+        "seed": seed,
         "data_source": data_source,
         "device": str(get_device()),
         "eda_summary": eda_summary.to_dict(orient="records"),

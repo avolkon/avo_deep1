@@ -45,13 +45,12 @@ def test_kaggle_input_preferred(tmp_path: Path, csv_path: Path):
         assert found == dest.resolve()
 
 
-def test_download_without_token_raises(tmp_path: Path):
+def test_missing_dataset_raises(tmp_path: Path):
     empty = tmp_path / "empty"
     empty.mkdir()
     with mock.patch("avo_deep1.data._find_in_kaggle_input", return_value=None):
         with mock.patch("avo_deep1.data.config.DEV_DATA_DIR", empty):
-            with mock.patch.dict("os.environ", {}, clear=True):
-                with pytest.raises(DataLoadError) as exc:
-                    locate_dataset()
-    assert "KAGGLE_API_TOKEN" in str(exc.value)
-    assert "token" not in str(exc.value).lower() or "KAGGLE_API_TOKEN" in str(exc.value)
+            with pytest.raises(DataLoadError) as exc:
+                locate_dataset()
+    assert "fake_or_real_news.csv" in str(exc.value)
+    assert "hassanamin/textdb3" in str(exc.value)

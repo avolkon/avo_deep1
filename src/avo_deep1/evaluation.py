@@ -21,10 +21,6 @@ def encode_labels(series: pd.Series) -> np.ndarray:
     return series.map(LABEL_TO_INT).to_numpy(dtype=np.int64)
 
 
-def decode_labels(arr: np.ndarray) -> list[str]:
-    return [INT_TO_LABEL[int(x)] for x in arr]
-
-
 def compute_metrics(
     y_true: np.ndarray,
     y_pred: np.ndarray,
@@ -59,17 +55,6 @@ def compute_metrics(
     return out
 
 
-def metrics_row(name: str, metrics: dict, split: str) -> dict:
-    row = {"model": name, "split": split}
-    for k in (
-        "macro_f1", "accuracy",
-        "precision_REAL", "recall_REAL", "f1_REAL",
-        "precision_FAKE", "recall_FAKE", "f1_FAKE",
-    ):
-        row[k] = metrics.get(k)
-    return row
-
-
 def prediction_examples(
     df: pd.DataFrame,
     y_true: np.ndarray,
@@ -77,9 +62,12 @@ def prediction_examples(
     y_prob_fake: np.ndarray,
     seed: int = 42,
     n_per_class: int = 3,
-    max_errors: int = 3,
 ) -> pd.DataFrame:
-    """Таблица примеров: по классам и ошибки модели."""
+    """
+    Примеры верных предсказаний и самых уверенных ошибок.
+
+    Ошибки REAL→FAKE: наибольшая prob_FAKE; FAKE→REAL: наименьшая prob_FAKE.
+    """
     work = df.copy().reset_index(drop=True)
     work["y_true"] = [INT_TO_LABEL[int(y)] for y in y_true]
     work["y_pred"] = [INT_TO_LABEL[int(y)] for y in y_pred]
@@ -93,15 +81,18 @@ def prediction_examples(
         parts.append(sub.sample(k, random_state=seed))
 
     wrong = work.loc[work["y_true"] != work["y_pred"]]
-    if len(wrong):
-        k = min(max_errors, len(wrong))
-        parts.append(wrong.sample(k, random_state=seed + 1))
+    fn_real = wrong.loc[wrong["y_true"] == "REAL"].nlargest(2, "prob_FAKE")
+    fn_fake = wrong.loc[wrong["y_true"] == "FAKE"].nsmallest(2, "prob_FAKE")
+    parts.extend([fn_real, fn_fake])
 
     out = pd.concat(parts).drop_duplicates()
-    cols = [c for c in ("title", "snippet", "y_true", "y_pred", "prob_FAKE")
-            if c in out.columns or c == "snippet"]
+    cols = [
+        c for c in ("title", "snippet", "y_true", "y_pred", "prob_FAKE")
+        if c in out.columns or c == "snippet"
+    ]
     return out[cols].reset_index(drop=True)
 
 
 def prob_to_pred(prob_fake: np.ndarray, threshold: float = 0.5) -> np.ndarray:
+    """Бинарные метки FAKE=1 по порогу на вероятности класса FAKE."""
     return (prob_fake >= threshold).astype(np.int64)

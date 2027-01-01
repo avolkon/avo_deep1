@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from avo_deep1.config import PipelineConfig
 from avo_deep1.pipeline import run, save_results
 
 
@@ -33,11 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    cfg = PipelineConfig(data_path=args.data)
-    if args.seed is not None:
-        cfg.seed = args.seed
-
-    results = run(cfg)
+    results = run(seed=args.seed, data_path=args.data)
     save_results(results, args.output)
 
     print("=== avo_deep1: прогон завершён ===")

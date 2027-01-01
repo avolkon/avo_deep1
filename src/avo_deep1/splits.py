@@ -38,10 +38,6 @@ def split_data(
     }
 
 
-def _index_sets(splits: dict[str, pd.DataFrame]) -> dict[str, set]:
-    return {k: set(v.index) for k, v in splits.items()}
-
-
 def check_splits(splits: dict[str, pd.DataFrame]) -> None:
     """Проверяет отсутствие пересечений и наличие обоих классов."""
     keys = ("train", "validation", "test")

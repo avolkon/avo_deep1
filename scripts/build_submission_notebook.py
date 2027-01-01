@@ -11,6 +11,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REF = Path("/cursor/stores/bot/handoff/avo-deep1_tokenfix.ipynb")
 OUT = ROOT / "notebooks" / "avo_deep1.ipynb"
+HANDOFF = Path("/cursor/stores/bot/handoff/avo-deep1_v8_run.ipynb")
+HANDOFF_ALT = Path(
+    "/cursor/stores/store-31d09400-fe3e-4758-b573-7357d1fcae1e/handoff/"
+    "avo-deep1_v8_run.ipynb"
+)
 SRC = ROOT / "src" / "avo_deep1"
 
 
@@ -53,7 +58,6 @@ DOCSTRING_DEFAULTS: dict[str, str] = {
     "_sha256_file": "Вычисляет SHA-256 файла.",
     "_stem_word": "Стемминг одного слова с кэшем.",
     "_is_blank_text": "Проверяет, что текст пустой или пробельный.",
-    "_index_sets": "Собирает множества индексов по сплитам.",
     "_row_id_overlap": "Пересечение строк по id между двумя таблицами.",
     "_text_overlap": "Пересечение текстов между двумя таблицами.",
     "_tokens_to_strings": "Склеивает токены в строки для TF-IDF.",
@@ -62,17 +66,16 @@ DOCSTRING_DEFAULTS: dict[str, str] = {
     "fit_fasttext": "Обучает FastText на токенах train.",
     "embed_corpus": "Строит усреднённые эмбеддинги документов.",
     "oov_rate": "Доля OOV-токенов относительно словаря Word2Vec.",
-    "fit_pca_dense": "PCA для плотных матриц признаков.",
     "fit_pca_sparse": "TruncatedSVD для разреженных матриц.",
+    "fit_viz_pca_2d": "PCA до 2 компонент только для графика.",
+    "plot_mlp_histories": "Графики loss и macro-F1 по эпохам MLP.",
     "apply_pca": "Применяет обученное сжатие признаков.",
     "plot_embeddings_2d": "Scatter 2D проекции с цветом по классу.",
     "get_feature_matrix": "Возвращает матрицу признаков сплита.",
     "variant_name": "Имя варианта представления с/без PCA.",
-    "decode_labels": "Декодирует метки 0/1 в REAL/FAKE.",
     "set_seeds": "Фиксирует сиды NumPy и PyTorch.",
     "get_device": "Возвращает CPU или CUDA для PyTorch.",
     "_to_dense_batch": "Извлекает плотный батч по индексам.",
-    "_fit_scaler_dense": "StandardScaler для плотных признаков.",
     "__init__": "Собирает слои сети.",
     "forward": "Прямой проход сети.",
     "count_params": "Число обучаемых параметров.",
@@ -143,9 +146,56 @@ def md_cell(text: str) -> dict:
     }
 
 
-def load_ref_md() -> list[str]:
+def load_title_md() -> str:
     nb = json.loads(REF.read_text(encoding="utf-8"))
-    return ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "markdown"]
+    return "".join(nb["cells"][0]["source"])
+
+
+def notebook_markdown_cells() -> list[str]:
+    """Вводные md без аналитических выводов (заполнит после прогона)."""
+    title = load_title_md()
+    return [
+        title,
+        (
+            "Фиксируем **`SEED=42`**, разбиение **70 % / 15 % / 15 %**.\n\n"
+            "Датасет должен быть подключён к ноутбуку Kaggle "
+            "(hassanamin/textdb3).\n"
+        ),
+        "## 1. EDA\n\n"
+        "Разведочный анализ **исходного** датасета до очистки.\n",
+        "Загружаем CSV, смотрим сводную таблицу и отчёт качества.\n",
+        "Гистограмма длин `text` по классам (плотность, в символах).\n",
+        "Ручной просмотр нескольких текстов из train после "
+        "предварительной очистки.\n",
+        "### Выводы EDA\n\n"
+        "Краткие выводы по обзору данных до предобработки.\n",
+        "## 2. Предобработка\n\n"
+        "Удаляем пустые тексты и дубликаты, токенизируем, "
+        "делим на train, validation и test.\n",
+        "Очистка, стратифицированное разбиение, токенизация "
+        "и удаление пересечений между выборками.\n",
+        "Пары «до/после» предобработки для наглядности.\n",
+        "### Выводы по этапу предобработки\n\n"
+        "Итоги очистки и разбиения (заполняется после прогона).\n",
+        "## 3. Векторизация\n\n"
+        "TF-IDF, Word2Vec, FastText; SVD 100D для TF-IDF; "
+        "2D-проекции для графиков.\n",
+        "Строим представления и печатаем время каждого шага.\n",
+        "Три scatter-графика (2 главные компоненты, подвыборка train).\n",
+        "Сравнение четырёх вариантов представления логрегом на validation.\n",
+        "### Выводы по этапу векторизации\n\n"
+        "Какое представление выбрано и почему (после прогона).\n",
+        "## 4. Классификация\n\n"
+        "Macro-F1 (основная метрика), accuracy, отчёт по классам, "
+        "матрица ошибок.\n",
+        "Обучение логрегрессии и трёх MLP; графики ранней остановки.\n",
+        "Оценка на test, матрица ошибок, примеры уверенных ошибок.\n",
+        "Сводная таблица моделей на train, validation и test.\n",
+        "### Выводы по этапу классификации\n\n"
+        "Сравнение моделей и переобучение (после прогона).\n",
+        "### Итог работы\n\n"
+        "Итоговая таблица и выводы — заполнить после Kaggle-прогона.\n",
+    ]
 
 
 def pip_cell() -> dict:
@@ -166,18 +216,14 @@ def imports_cell() -> dict:
     body = """from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
-import os
 import re
-import subprocess
 import sys
-import tempfile
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -230,17 +276,54 @@ def config_cell() -> dict:
     tail = """
 
 
+RUN_TIMES: dict[str, float] = {}
+
 np.random.seed(SEED)
 torch.manual_seed(SEED)
 if torch.cuda.is_available():
     torch.cuda.manual_seed_all(SEED)
 """
+    cfg = re.sub(r"\nDEV_DATA_DIR:.*\n", "\n", cfg)
+    cfg = re.sub(r"DATASET_VERSION: int = \d+\n", "", cfg)
+    cfg = re.sub(r"DATASET_NAME: str = [^\n]+\n", "", cfg)
     return code_cell("§0.2: константы и seed", cfg + tail)
 
 
-def lib_cells() -> list[dict]:
+def _notebook_data_module() -> str:
+    """Код загрузки данных для сдачи: только /kaggle/input."""
     data = _read_stripped("data")
-    d1, d2 = _split_at(data, "def locate_dataset(")
+    d1, rest = _split_at(data, "def locate_dataset(")
+    after = rest.split("def validate_dataframe(", 1)[1]
+    d1 = re.sub(r"\nimport os\n", "\n", d1)
+    d1 = re.sub(r"\nimport subprocess\n", "\n", d1)
+    d1 = re.sub(r"\nimport tempfile\n", "\n", d1)
+    d1 = re.sub(r"\nimport time\n", "\n", d1)
+    locate = (
+        "def locate_dataset() -> Path:\n"
+        '    """Путь к CSV в подключённых данных Kaggle."""\n'
+        "    kaggle = _find_in_kaggle_input()\n"
+        "    if kaggle is not None:\n"
+        "        return kaggle.resolve()\n"
+        "    raise DataLoadError(\n"
+        '        "Файл fake_or_real_news.csv не найден в /kaggle/input/. "\n'
+        '        "Подключите к ноутбуку датасет hassanamin/textdb3."\n'
+        "    )\n\n\n"
+        "def validate_dataframe(" + after
+    )
+    locate = re.sub(
+        r"def load_data\(path: Path \| None = None, \*\*locate_kw\)",
+        "def load_data(path: Path | None = None)",
+        locate,
+    )
+    locate = locate.replace(
+        "path = locate_dataset(**locate_kw)",
+        "path = locate_dataset()",
+    )
+    return d1, locate
+
+
+def lib_cells() -> list[dict]:
+    d1, d2 = _notebook_data_module()
 
     vec = _read_stripped("vectorization")
     vec = re.sub(
@@ -257,34 +340,24 @@ def lib_cells() -> list[dict]:
         "",
         mdl,
     )
-    m1, m2 = _split_at(mdl, "def train_mlp(")
-    m1 = m1.replace(
-        "best_state = {k: v.cpu().clone() for k, v in net.state_dict().items()}",
-        (
-            "best_state = {\n"
-            "                k: v.cpu().clone()\n"
-            "                for k, v in net.state_dict().items()\n"
-            "            }"
-        ),
-    )
+    m1, m_rest = _split_at(mdl, "def train_mlp(")
+    m2, m3 = _split_at(m_rest, "def plot_mlp_histories(")
 
     pipe_body = _read_stripped("pipeline")
     start = pipe_body.find("def _pick_vector_variant(")
     end = pipe_body.find("\ndef run(", start)
     pick = pipe_body[start:end].strip()
 
+    eda = re.sub(
+        r"\n    import matplotlib\.pyplot as plt\n",
+        "\n",
+        _read_stripped("eda"),
+    )
     return [
-        code_cell("§0.3: загрузка данных — проверки и API", d1),
+        code_cell("§0.3: загрузка данных — проверки", d1),
         code_cell("§0.3b: загрузка данных — чтение CSV", d2),
+        code_cell("§1.1: EDA (функции)", eda),
         code_cell("§2.1: предобработка (функции)", _read_stripped("preprocessing")),
-        code_cell(
-            "§1.1: EDA (функции)",
-            re.sub(
-                r"\n    import matplotlib\.pyplot as plt\n",
-                "\n",
-                _read_stripped("eda"),
-            ),
-        ),
         code_cell("§2.2: разбиение (функции)", _read_stripped("splits")),
         code_cell("§3.1: векторизация — TF-IDF", v1),
         code_cell("§3.1b: векторизация — эмбеддинги и PCA", v2),
@@ -292,17 +365,19 @@ def lib_cells() -> list[dict]:
         code_cell("§3.1d: сравнение представлений", pick),
         code_cell("§4.1: метрики (функции)", _read_stripped("evaluation")),
         code_cell("§4.2: модели — логрегрессия", m1),
-        code_cell("§4.2b: модели — полносвязные сети", m2),
+        code_cell("§4.2b: модели — обучение MLP", m2),
+        code_cell("§4.2c: модели — графики и предсказание", m3),
     ]
 
 
 def exec_cells() -> list[dict]:
-    """Кодовые ячейки прогона (как v6, без повторного SEED)."""
+    """Кодовые ячейки прогона (без повторного SEED)."""
     return [
         code_cell(
             "§1.2: загрузка и обзор",
-            """DEV_DATA = Path('data')
-df_raw = load_data(locate_dataset(dev_data_dir=DEV_DATA))
+            """t0 = time.perf_counter()
+df_raw = load_data()
+RUN_TIMES['load'] = time.perf_counter() - t0
 print('Файл загружен, строк:', len(df_raw))
 display(summarize(df_raw))
 display(quality_report(df_raw))""",
@@ -352,11 +427,16 @@ y_val = encode_labels(splits['validation']['label'])
 y_test = encode_labels(splits['test']['label'])
 t0 = time.perf_counter()
 bundles = build_all_representations(tokens, SEED)
-vec_sec = time.perf_counter() - t0
-print(f'Векторизация: {vec_sec:.1f} с')
+RUN_TIMES['vectorization_total'] = time.perf_counter() - t0
 for name, b in bundles.items():
-    ev = b.explained_variance_ratio
-    print(name, 'train shape', b.train.shape, 'PCA var', ev)""",
+    RUN_TIMES[f'vec_{name}'] = b.fit_time_sec
+    msg = (
+        f'{name}: {b.fit_time_sec:.1f} с, '
+        f'train shape {b.train.shape}'
+    )
+    if b.explained_variance_ratio is not None:
+        msg += f', SVD дисперсия {b.explained_variance_ratio:.1%}'
+    print(msg)""",
         ),
         code_cell(
             "§3.3: визуализация PCA (2D)",
@@ -366,8 +446,14 @@ idx = rng.choice(len(splits['train']), size=n_viz, replace=False)
 labels_viz = splits['train']['label'].iloc[idx].tolist()
 fig, axes = plt.subplots(1, 3, figsize=(14, 4))
 for ax, rep in zip(axes, ['tfidf', 'word2vec', 'fasttext']):
-    coords = bundles[rep].pca_train[idx, :2]
-    plot_embeddings_2d(coords, labels_viz, rep, None, ax=ax)
+    b = bundles[rep]
+    if rep == 'tfidf':
+        coords = b.pca_train[idx, :2]
+        expl = b.extra['svd_ratios'][:2]
+    else:
+        coords = b.extra['viz_2d'][idx]
+        expl = b.extra['viz_explained']
+    plot_embeddings_2d(coords, labels_viz, rep, expl, ax=ax)
 plt.tight_layout()
 plt.show()""",
         ),
@@ -395,14 +481,19 @@ print('Размеры:', {
     'validation': len(y_val),
     'test': len(y_test),
 })
+t0 = time.perf_counter()
 log_res = train_logistic(X_train, y_train, X_val, y_val, SEED)
+RUN_TIMES['train_logistic'] = time.perf_counter() - t0
 mlp_results = []
 for arch in sorted(ARCHITECTURES.keys()):
+    t0 = time.perf_counter()
     r = train_mlp(X_train, y_train, X_val, y_val, arch, SEED)
+    RUN_TIMES[f'train_{r.name}'] = time.perf_counter() - t0
     mlp_results.append(r)
 val_rows = [{
     'model': 'logistic_regression',
     'params': None,
+    'macro_f1_train': log_res.train_metrics['macro_f1'],
     'macro_f1_val': log_res.val_metrics['macro_f1'],
     'accuracy_val': log_res.val_metrics['accuracy'],
 }]
@@ -410,10 +501,13 @@ for r in mlp_results:
     val_rows.append({
         'model': r.name,
         'params': r.n_params,
+        'macro_f1_train': r.train_metrics['macro_f1'],
         'macro_f1_val': r.val_metrics['macro_f1'],
         'accuracy_val': r.val_metrics['accuracy'],
     })
 display(pd.DataFrame(val_rows))
+plot_mlp_histories(mlp_results)
+plt.show()
 best_mlp = max(
     mlp_results,
     key=lambda x: (x.val_metrics['macro_f1'], -x.n_params),
@@ -458,6 +552,7 @@ cmp_rows = []
 cmp_rows.append({
     'model': 'logistic_regression',
     'params': '—',
+    'macro_f1_train': log_res.train_metrics['macro_f1'],
     'macro_f1_val': log_res.val_metrics['macro_f1'],
     'accuracy_val': log_res.val_metrics['accuracy'],
     'macro_f1_test': m_log['macro_f1'],
@@ -468,6 +563,7 @@ for r in mlp_results:
     cmp_rows.append({
         'model': r.name,
         'params': r.n_params,
+        'macro_f1_train': r.train_metrics['macro_f1'],
         'macro_f1_val': r.val_metrics['macro_f1'],
         'accuracy_val': r.val_metrics['accuracy'],
         'macro_f1_test': mt['macro_f1'],
@@ -485,18 +581,20 @@ print(
 )""",
         ),
         code_cell(
-            "§5.1: время выполнения (опционально)",
-            """print('Шаг векторизации (с):', round(vec_sec, 1))
-print(
-    'Устройство PyTorch:',
-    torch.device('cuda' if torch.cuda.is_available() else 'cpu'),
-)""",
+            "§5.1: сводка времени прогона",
+            """device = get_device()
+total_sec = sum(RUN_TIMES.values())
+rows = [{'этап': k, 'сек': round(v, 2)} for k, v in sorted(RUN_TIMES.items())]
+rows.append({'этап': 'сумма этапов', 'сек': round(total_sec, 2)})
+display(pd.DataFrame(rows))
+print('Устройство PyTorch:', device)
+print('Сумма этапов (с):', round(total_sec, 1))""",
         ),
     ]
 
 
 def build() -> dict:
-    md = load_ref_md()
+    md = notebook_markdown_cells()
     mi = iter(md)
     cells: list[dict] = []
 
@@ -610,6 +708,14 @@ def _polish_cell_source(src: str) -> str:
     return src
 
 
+def _write_notebook(nb: dict, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(nb, ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
+
+
 def main():
     nb = build()
     for cell in nb["cells"]:
@@ -619,13 +725,11 @@ def main():
             cell["source"] = [ln + "\n" for ln in text.splitlines()]
             if cell["source"] and not cell["source"][-1].endswith("\n"):
                 cell["source"][-1] += "\n"
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(
-        json.dumps(nb, ensure_ascii=False, indent=1),
-        encoding="utf-8",
-    )
+    _write_notebook(nb, OUT)
+    handoff = HANDOFF if HANDOFF.parent.is_dir() else HANDOFF_ALT
+    _write_notebook(nb, handoff)
     code_n = sum(1 for c in nb["cells"] if c["cell_type"] == "code")
-    print("Wrote", OUT, "cells", len(nb["cells"]), "code", code_n)
+    print("Wrote", OUT, handoff, "cells", len(nb["cells"]), "code", code_n)
 
 
 if __name__ == "__main__":

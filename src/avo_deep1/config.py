@@ -1,6 +1,5 @@
 """Единая конфигурация проекта avo_deep1."""
 
-from dataclasses import dataclass, field
 from pathlib import Path
 
 SEED: int = 42
@@ -39,23 +38,11 @@ MLP_MAX_EPOCHS: int = 30
 MLP_LR: float = 0.001
 MLP_WEIGHT_DECAY: float = 1e-4
 MLP_PATIENCE: int = 3
-OVERFIT_F1_GAP: float = 0.10
 
 LOGISTIC_MAX_ITER: int = 1000
 
 KAGGLE_INPUT_ROOT: Path = Path("/kaggle/input")
 DEV_DATA_DIR: Path = Path("data")
-
-
-@dataclass
-class PipelineConfig:
-    """Параметры полного конвейера."""
-
-    seed: int = SEED
-    data_path: Path | None = None
-    dev_data_dir: Path = field(default_factory=lambda: DEV_DATA_DIR)
-    output_dir: Path = field(default_factory=lambda: Path("artifacts"))
-    skip_plots: bool = False
 
 
 def get_stop_words() -> frozenset[str]:

@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Callable
 
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
 from scipy import sparse
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score
 from sklearn.preprocessing import StandardScaler
 
 from avo_deep1 import config
 
 
 def set_seeds(seed: int) -> None:
+    """Фиксирует сиды NumPy и PyTorch."""
     np.random.seed(seed)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
@@ -26,10 +28,12 @@ def set_seeds(seed: int) -> None:
 
 
 def get_device() -> torch.device:
+    """Возвращает CPU или CUDA для PyTorch."""
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def _to_dense_batch(X, indices: np.ndarray) -> np.ndarray:
+    """Извлекает плотный батч по индексам."""
     if sparse.issparse(X):
         return X[indices].toarray().astype(np.float32)
     return np.asarray(X[indices], dtype=np.float32)
@@ -38,7 +42,13 @@ def _to_dense_batch(X, indices: np.ndarray) -> np.ndarray:
 class MLPBinary(nn.Module):
     """Полносвязная сеть для бинарной классификации."""
 
-    def __init__(self, in_dim: int, hidden_layers: tuple[int, ...], dropout: float):
+    def __init__(
+        self,
+        in_dim: int,
+        hidden_layers: tuple[int, ...],
+        dropout: float,
+    ):
+        """Собирает слои сети."""
         super().__init__()
         layers: list[nn.Module] = []
         prev = in_dim
@@ -51,9 +61,11 @@ class MLPBinary(nn.Module):
         self.net = nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Прямой проход сети."""
         return self.net(x).squeeze(-1)
 
     def count_params(self) -> int:
+        """Число обучаемых параметров."""
         return sum(p.numel() for p in self.parameters())
 
 
@@ -76,18 +88,7 @@ class TrainResult:
     model: object | None = None
     scaler: StandardScaler | None = None
     n_params: int | None = None
-
-
-def _fit_scaler_dense(
-    X_train,
-    use_sparse: bool,
-) -> tuple[StandardScaler | None, Callable]:
-    if use_sparse:
-        return None, lambda X, idx: _to_dense_batch(X, idx)
-    scaler = StandardScaler()
-    Xd = np.asarray(X_train, dtype=np.float32)
-    scaler.fit(Xd)
-    return scaler, lambda X, idx: scaler.transform(np.asarray(X[idx]))
+    stopped_epoch: int = 0
 
 
 def train_logistic(
@@ -96,7 +97,6 @@ def train_logistic(
     X_val,
     y_val: np.ndarray,
     seed: int,
-    use_scaler: bool = True,
 ) -> TrainResult:
     """Логистическая регрессия на выбранных векторах."""
     from avo_deep1.evaluation import compute_metrics, prob_to_pred
@@ -164,12 +164,14 @@ def train_mlp(
     if use_sparse:
         Xtr = _to_dense_batch(X_train, np.arange(len(y_train)))
         Xva = _to_dense_batch(X_val, np.arange(len(y_val)))
+        res_scaler = None
     else:
         scaler = StandardScaler()
         Xtr = scaler.fit_transform(
             np.asarray(X_train, dtype=np.float32)
         )
         Xva = scaler.transform(np.asarray(X_val, dtype=np.float32))
+        res_scaler = scaler
 
     Xtr_t = torch.tensor(Xtr, dtype=torch.float32, device=device)
     ytr_t = torch.tensor(y_train, dtype=torch.float32, device=device)
@@ -190,6 +192,7 @@ def train_mlp(
     t0 = time.perf_counter()
     n = len(y_train)
     bs = config.MLP_BATCH_SIZE
+    stopped_epoch = 0
 
     for epoch in range(config.MLP_MAX_EPOCHS):
         net.train()
@@ -209,18 +212,37 @@ def train_mlp(
 
         net.eval()
         with torch.no_grad():
+            tr_logits = net(Xtr_t)
             val_logits = net(Xva_t)
             val_loss = loss_fn(val_logits, yva_t).item()
+            prob_tr = torch.sigmoid(tr_logits).cpu().numpy()
+            prob_va = torch.sigmoid(val_logits).cpu().numpy()
 
+        macro_tr = float(
+            f1_score(
+                y_train, prob_to_pred(prob_tr), average="macro",
+            )
+        )
+        macro_va = float(
+            f1_score(
+                y_val, prob_to_pred(prob_va), average="macro",
+            )
+        )
         history.append({
             "epoch": epoch,
             "train_loss": train_loss,
             "val_loss": val_loss,
+            "macro_f1_train": round(macro_tr, 4),
+            "macro_f1_val": round(macro_va, 4),
         })
+        stopped_epoch = epoch
 
         if val_loss < best_val_loss - 1e-5:
             best_val_loss = val_loss
-            best_state = {k: v.cpu().clone() for k, v in net.state_dict().items()}
+            best_state = {
+                k: v.cpu().clone()
+                for k, v in net.state_dict().items()
+            }
             patience_left = config.MLP_PATIENCE
         else:
             patience_left -= 1
@@ -238,8 +260,6 @@ def train_mlp(
     pred_tr = prob_to_pred(prob_tr)
     pred_va = prob_to_pred(prob_va)
     elapsed = time.perf_counter() - t0
-
-    res_scaler = None if use_sparse else scaler
     return TrainResult(
         name=f"mlp_{arch_key}",
         train_metrics=compute_metrics(y_train, pred_tr, prob_tr),
@@ -249,7 +269,43 @@ def train_mlp(
         model=net,
         scaler=res_scaler,
         n_params=n_params,
+        stopped_epoch=stopped_epoch,
     )
+
+
+def plot_mlp_histories(
+    results: list[TrainResult],
+    figsize: tuple[float, float] = (14, 4),
+):
+    """
+    Графики train/val loss и macro-F1 по эпохам для нескольких MLP.
+
+    Показывает эпоху ранней остановки в заголовке каждого графика.
+    """
+    n = len(results)
+    fig, axes = plt.subplots(2, n, figsize=figsize, squeeze=False)
+    for j, res in enumerate(results):
+        ep = [h["epoch"] for h in res.history]
+        tr_loss = [h["train_loss"] for h in res.history]
+        axes[0, j].plot(ep, tr_loss, label="train")
+        axes[0, j].plot(ep, [h["val_loss"] for h in res.history], label="val")
+        axes[0, j].set_title(
+            f"{res.name}, остановка эп.{res.stopped_epoch}"
+        )
+        axes[0, j].set_ylabel("loss")
+        axes[0, j].legend(fontsize=8)
+
+        axes[1, j].plot(
+            ep, [h["macro_f1_train"] for h in res.history], label="train",
+        )
+        axes[1, j].plot(
+            ep, [h["macro_f1_val"] for h in res.history], label="val",
+        )
+        axes[1, j].set_xlabel("эпоха")
+        axes[1, j].set_ylabel("macro-F1")
+        axes[1, j].legend(fontsize=8)
+    fig.tight_layout()
+    return fig
 
 
 def predict_mlp(
@@ -278,6 +334,7 @@ def predict_logistic(
     result: TrainResult,
     X,
 ) -> np.ndarray:
+    """Вероятности FAKE для логрегрессии."""
     clf = result.model
     assert isinstance(clf, LogisticRegression)
     if result.scaler is not None:

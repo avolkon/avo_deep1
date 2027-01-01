@@ -51,9 +51,8 @@ def build() -> dict:
         "# Домашнее задание № 1: обнаружение фейковых новостей (вариант 1)\n\n"
         "Бинарная классификация английских новостей **REAL** / **FAKE** "
         "(датасет [textdb3](https://www.kaggle.com/datasets/hassanamin/textdb3)). "
-        "Запуск целиком на Kaggle: файл `fake_or_real_news.csv` ищется в "
-        "`/kaggle/input/`; запасной путь — Kaggle API и переменная "
-        "`KAGGLE_API_TOKEN` (значение в код не записывается)."
+        "Запуск целиком на Kaggle: подключите датасет; файл "
+        "`fake_or_real_news.csv` ищется в `/kaggle/input/`."
     ))
 
     cells.append(code_cell(
@@ -115,8 +114,7 @@ def build() -> dict:
     cfg = cfg.replace("from pathlib import Path\n\n", "")
     cells.append(code_cell("§0.2: константы и seed", cfg))
     cells.append(md_cell(
-        "Фиксируем **`SEED=42`**, разбиение **70 % / 15 % / 15 %**; токен API "
-        "читаем только из `KAGGLE_API_TOKEN`.\n\n"
+        "Фиксируем **`SEED=42`**, разбиение **70 % / 15 % / 15 %**.\n\n"
         "> **Решение:** все случайные компоненты завязаны на этот seed."
     ))
 
