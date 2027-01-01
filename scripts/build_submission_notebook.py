@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Собирает notebooks/avo_deep1.ipynb: md из v6, код по стандарту ipynb."""
+"""Собирает notebooks/avo_deep1.ipynb: md из v7, код по стандарту ipynb."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REF = Path("/cursor/stores/bot/handoff/avo-deep1_v6_final.ipynb")
+REF = Path("/cursor/stores/bot/handoff/avo-deep1_v7_final.ipynb")
 OUT = ROOT / "notebooks" / "avo_deep1.ipynb"
 SRC = ROOT / "src" / "avo_deep1"
 
