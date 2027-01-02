@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from avo_deep1.preprocessing import format_display_text
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
     f1_score,
 )
+
 
 LABEL_TO_INT = {"REAL": 0, "FAKE": 1}
 INT_TO_LABEL = {0: "REAL", 1: "FAKE"}
@@ -75,3 +77,56 @@ def prediction_examples(
 def prob_to_pred(prob_fake: np.ndarray, threshold: float = 0.5) -> np.ndarray:
     """Бинарные метки FAKE=1 по порогу на вероятности класса FAKE."""
     return (prob_fake >= threshold).astype(np.int64)
+
+
+def plot_confusion_matrix_ru(
+    cm: np.ndarray | list,
+    *,
+    title: str = "Матрица ошибок на test (лучшая MLP)",
+) -> None:
+    """Рисует матрицу ошибок: оси REAL/FAKE, подписи на русском."""
+    import matplotlib.pyplot as plt
+
+    arr = np.asarray(cm, dtype=int)
+    labels = ["REAL", "FAKE"]
+    _, ax = plt.subplots(figsize=(4.2, 3.8))
+    ax.imshow(arr, cmap="Blues")
+    ax.set_xticks([0, 1])
+    ax.set_xticklabels(labels)
+    ax.set_yticks([0, 1])
+    ax.set_yticklabels(labels)
+    ax.set_xlabel("Предсказанный класс")
+    ax.set_ylabel("Истинный класс")
+    ax.set_title(title)
+    for i in range(2):
+        for j in range(2):
+            ax.text(
+                j, i, str(arr[i, j]),
+                ha="center", va="center", color="0.2",
+            )
+    plt.tight_layout()
+    plt.show()
+
+
+def print_prediction_examples(
+    examples: pd.DataFrame,
+    *,
+    title_width: int = 72,
+    snippet_width: int = 72,
+) -> None:
+    """Печатает примеры блоками с усечённым текстом."""
+    for n, (_, row) in enumerate(examples.iterrows(), start=1):
+        title = format_display_text(row.get("title", ""), title_width)
+        snippet = format_display_text(
+            row.get("snippet", row.get("text", "")),
+            snippet_width,
+        )
+        print(f"--- пример {n} ---")
+        print("Заголовок:", title)
+        print("Фрагмент:", snippet)
+        print(
+            "Истина:", row["y_true"],
+            "| Предсказание:", row["y_pred"],
+            "| P(FAKE):", row["prob_FAKE"],
+        )
+        print()

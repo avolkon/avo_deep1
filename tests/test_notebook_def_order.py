@@ -26,7 +26,7 @@ def test_built_notebook_def_order():
     assert not errors, "use-before-define:\n" + "\n".join(errors)
 
 
-def test_notebook_has_review_placeholders():
+def test_notebook_has_final_review_notes():
     nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
     placeholder = "ПЕРЕПИСАТЬ ПОСЛЕ ПРОГОНА"
     hits = [
@@ -34,4 +34,10 @@ def test_notebook_has_review_placeholders():
         for i, c in enumerate(nb["cells"])
         if c["cell_type"] == "markdown" and placeholder in "".join(c["source"])
     ]
-    assert len(hits) >= 5, "ожидались заметки с плейсхолдером переписывания"
+    assert not hits, "в финальном ноутбуке не должно остаться плейсхолдеров"
+    text = " ".join(
+        "".join(c["source"])
+        for c in nb["cells"]
+        if c["cell_type"] == "markdown"
+    )
+    assert "Итоговые выводы" in text

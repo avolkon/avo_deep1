@@ -18,6 +18,15 @@ _stemmer = PorterStemmer()
 _STOP = config.get_stop_words()
 
 
+def format_display_text(text: str, max_len: int) -> str:
+    """Одна строка без переводов строки; многоточие только при усечении."""
+    raw = str(text)
+    flat = " ".join(raw.replace("\r", " ").replace("\n", " ").split())
+    if len(flat) <= max_len:
+        return flat
+    return flat[:max_len] + "..."
+
+
 def normalization_key(text: str) -> str:
     """Ключ для поиска дубликатов: нижний регистр, только буквы и цифры."""
     s = str(text).lower()
@@ -108,37 +117,32 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 def cleaning_summary_table(stats: dict) -> pd.DataFrame:
     """Таблица шагов очистки с русскими названиями."""
     rows = [
-        ("исходных строк", stats["rows_initial"], "—"),
+        ("исходных строк", stats["rows_initial"]),
         (
             "удалено: пустая метка",
             stats.get("removed_missing_label", 0),
-            "—",
         ),
         (
             "удалено: пустой text",
             stats["removed_blank_text"],
-            "—",
         ),
         (
             "удалено: дубликат text",
             stats["removed_duplicate_text"],
-            "—",
         ),
         (
             "удалено: конфликт меток (норм. ключ)",
             stats.get("removed_label_conflict", 0),
-            "—",
         ),
         (
             "удалено: дубликат по норм. ключу",
             stats.get("removed_duplicate_normalized", 0),
-            "—",
         ),
-        ("строк после очистки", stats["rows_after_clean"], "—"),
+        ("строк после очистки", stats["rows_after_clean"]),
     ]
     return pd.DataFrame(
         rows,
-        columns=["этап", "число строк", "примечание"],
+        columns=["этап", "число строк"],
     )
 
 

@@ -17,31 +17,55 @@ _split_at = bsn._split_at
 code_cell = bsn.code_cell
 md_cell = bsn.md_cell
 
-NOTES_PATH = Path("/cursor/stores/bot/handoff/avo-deep1_v8_notes.ipynb")
-REWRITE_NOTE_IDX = {25, 29, 31, 34, 40, 46, 49, 52, 55, 58}
+FINAL_PATH = Path("/cursor/stores/bot/handoff/avo-deep1_v10_final.ipynb")
+FINAL_MD_INDICES = [
+    0, 1, 2, 5, 7, 11, 13, 14, 16, 17, 21, 23, 24, 32, 34, 36, 37, 41, 43, 45,
+    46, 48, 49,
+]
 
 
-def _load_notes() -> list[dict]:
-    return json.loads(NOTES_PATH.read_text(encoding="utf-8"))["cells"]
+def _load_final() -> list[dict]:
+    return json.loads(FINAL_PATH.read_text(encoding="utf-8"))["cells"]
 
 
-def note(idx: int, *, rewrite: bool = False) -> str:
-    text = "".join(_load_notes()[idx]["source"])
-    if rewrite or idx in REWRITE_NOTE_IDX:
-        prefix = (
-            "ПЕРЕПИСАТЬ ПОСЛЕ ПРОГОНА: сверить формулировки и числа "
-            "с выводом ячейки ниже.\n\n"
+def final_md(idx: int) -> str:
+    text = "".join(_load_final()[idx]["source"])
+    if idx == 21:
+        text = text.replace(
+            " Столбец «примечание» во всех строках содержит прочерк "
+            "и дополнительных сведений не даёт.",
+            " В таблице только этап и число строк.",
         )
-        if not text.startswith("ПЕРЕПИСАТЬ"):
-            text = prefix + text
+    if idx == 43:
+        text = text.replace(
+            "Первые шесть строк таблицы показывают",
+            "Первые шесть примеров показывают",
+        )
+        text = text.replace(
+            "Последние четыре строки содержат",
+            "Следующие четыре примера содержат",
+        )
     return text
 
 
 def pip_cell_v9() -> dict:
     return code_cell(
         "§0.0: установка недостающих пакетов",
-        "%pip install -q gensim nltk\n"
-        "None  # ячейка установки gensim/nltk (магия %pip выше)",
+        """# pip install -q gensim nltk (через subprocess, без вывода)
+__import__("subprocess").run(
+    [
+        __import__("sys").executable,
+        "-m",
+        "pip",
+        "install",
+        "-q",
+        "gensim",
+        "nltk",
+    ],
+    stdout=__import__("subprocess").DEVNULL,
+    stderr=__import__("subprocess").DEVNULL,
+    check=False,
+)""",
     )
 
 
@@ -85,7 +109,35 @@ plt.rcParams["figure.dpi"] = 100
 def show_table(df: pd.DataFrame) -> None:
     \"\"\"Печатает таблицу с завершающим переводом строки.\"\"\"
     print(df.to_string(index=False))
-    print()"""
+    print()
+
+
+def rename_columns_ru(
+    df: pd.DataFrame,
+    mapping: dict[str, str],
+) -> pd.DataFrame:
+    \"\"\"Переименовывает столбцы DataFrame по словарю (русские заголовки).\"\"\"
+    use = {k: v for k, v in mapping.items() if k in df.columns}
+    return df.rename(columns=use)
+
+
+VEC_TABLE_RU = {
+    "variant": "вариант",
+    "macro_f1_val": "macro-F1 (validation)",
+    "dim": "размерность",
+    "time_sec": "время, с",
+    "explained_var": "доля дисперсии",
+}
+
+VAL_MODEL_TABLE_RU = {
+    "model": "модель",
+    "params": "параметры",
+    "macro_f1_train": "macro-F1 (train)",
+    "macro_f1_val": "macro-F1 (validation)",
+    "accuracy_val": "accuracy (validation)",
+    "macro_f1_test": "macro-F1 (test)",
+    "accuracy_test": "accuracy (test)",
+}"""
     return code_cell("§0.1: импорты", body)
 
 
@@ -177,8 +229,8 @@ show_table(quality_report(df_raw))""",
             """samples = sample_by_class(df_raw, n=5, seed=SEED)
 for _, row in samples.iterrows():
     print('---', row['label'], '---')
-    print('Title:', row['title'][:120])
-    print(row['text'][:400].replace('\\n', ' '), '...\\n')""",
+    print('Title:', format_display_text(row['title'], 120))
+    print(format_display_text(row['text'], 400), '\\n')""",
         ),
         code_cell(
             "§2.3: очистка, разбиение, токенизация",
@@ -198,13 +250,17 @@ check_splits(splits)""",
             "§2.4: примеры до и после предобработки",
             """ex_idx = splits['train'].sample(2, random_state=SEED).index
 for i in ex_idx:
-    raw = splits['train'].loc[i, 'text'][:200]
-    toks = preprocess(raw)
-    print('ДО:', raw)
-    print('ПОСЛЕ:', ' '.join(toks[:30]), '...\\n')""",
+    full = splits['train'].loc[i, 'text']
+    piece = full[:200]
+    toks = preprocess(piece)
+    post = ' '.join(toks)
+    if len(toks) > 30:
+        post = ' '.join(toks[:30]) + '...'
+    print('ДО:', format_display_text(full, 200))
+    print('ПОСЛЕ:', post, '\\n')""",
         ),
         code_cell(
-            "§3.5: построение представлений",
+            "§3.7: построение представлений",
             """y_train = encode_labels(splits['train']['label'])
 y_val = encode_labels(splits['validation']['label'])
 y_test = encode_labels(splits['test']['label'])
@@ -221,7 +277,7 @@ for name, b in bundles.items():
     print(msg)""",
         ),
         code_cell(
-            "§3.6: визуализация PCA (2D)",
+            "§3.8: визуализация PCA (2D)",
             """rng = np.random.RandomState(SEED)
 n_viz = min(PCA_VIZ_SAMPLE, len(splits['train']))
 idx = rng.choice(len(splits['train']), size=n_viz, replace=False)
@@ -240,7 +296,7 @@ plt.tight_layout()
 plt.show()""",
         ),
         code_cell(
-            "§3.7: выбор представления (validation)",
+            "§3.9: выбор представления (validation)",
             """t0 = time.perf_counter()
 best_rep, use_pca, vec_table = _pick_vector_variant(
     bundles, y_train, y_val, SEED,
@@ -249,7 +305,7 @@ RUN_TIMES['выбор представления'] = time.perf_counter() - t0
 vec_show = vec_table.sort_values(
     'macro_f1_val', ascending=False,
 ).reset_index(drop=True)
-show_table(vec_show)
+show_table(rename_columns_ru(vec_show, VEC_TABLE_RU))
 chosen = variant_name(best_rep, use_pca)
 print('Выбрано:', chosen)
 print(
@@ -258,7 +314,7 @@ print(
 )""",
         ),
         code_cell(
-            "§4.2: обучение логрегрессии и MLP",
+            "§4.3: обучение логрегрессии и MLP",
             """bundle = bundles[best_rep]
 X_train = get_feature_matrix(bundle, 'train', use_pca)
 X_val = get_feature_matrix(bundle, 'validation', use_pca)
@@ -287,7 +343,9 @@ for r in mlp_results:
         'macro_f1_val': r.val_metrics['macro_f1'],
         'accuracy_val': r.val_metrics['accuracy'],
     })
-show_table(pd.DataFrame(val_rows))
+show_table(
+    rename_columns_ru(pd.DataFrame(val_rows), VAL_MODEL_TABLE_RU),
+)
 plot_mlp_histories(mlp_results)
 plt.show()
 best_mlp = max(
@@ -296,15 +354,13 @@ best_mlp = max(
 )
 print('Выбрана сеть по validation:', best_mlp.name)
 print(
-    'Лучшие веса эп.',
-    best_mlp.best_epoch,
-    ', остановка эп.',
-    best_mlp.stopped_epoch,
+    f'Лучшие веса эп. {best_mlp.best_epoch}, '
+    f'остановка эп. {best_mlp.stopped_epoch}',
 )
 print('macro-F1 val:', best_mlp.val_metrics['macro_f1'])""",
         ),
         code_cell(
-            "§4.3: оценка на test и примеры",
+            "§4.4: оценка на test и примеры",
             """prob_log = predict_logistic(log_res, X_test)
 pred_log = prob_to_pred(prob_log)
 m_log = compute_metrics(y_test, pred_log)
@@ -315,14 +371,15 @@ print('Логрег test macro-F1:', m_log['macro_f1'])
 print('Логрег test accuracy:', m_log['accuracy'])
 print(best_mlp.name, 'test macro-F1:', m_mlp['macro_f1'])
 print(best_mlp.name, 'test accuracy:', m_mlp['accuracy'])
-cm = np.array(m_mlp['confusion_matrix'])
-print('Confusion matrix (лучшая MLP):\\n', cm)
-show_table(prediction_examples(
-    splits['test'], y_test, pred_mlp, prob_mlp, SEED,
-))""",
+plot_confusion_matrix_ru(m_mlp['confusion_matrix'])
+print_prediction_examples(
+    prediction_examples(
+        splits['test'], y_test, pred_mlp, prob_mlp, SEED,
+    ),
+)""",
         ),
         code_cell(
-            "§4.4: сводная таблица моделей (validation и test)",
+            "§4.5: сводная таблица моделей (validation и test)",
             """def test_metrics_mlp(result):
     \"\"\"Метрики MLP на test (кроме уже посчитанной лучшей).\"\"\"
     p = predict_mlp(result, X_test)
@@ -355,7 +412,7 @@ for r in mlp_results:
 cmp_df = pd.DataFrame(cmp_rows).sort_values(
     'macro_f1_val', ascending=False,
 )
-show_table(cmp_df)
+show_table(rename_columns_ru(cmp_df, VAL_MODEL_TABLE_RU))
 best_val = cmp_df.iloc[0]
 print(
     'Выбрано по validation (macro-F1):',
@@ -396,32 +453,38 @@ print('Общее время прогона (с):', round(wall, 1))""",
 def build_v9_notebook() -> dict:
     lib = section_code_cells()
     ex = exec_cells_v9()
+    md = [final_md(i) for i in FINAL_MD_INDICES]
+    mi = iter(md)
+
+    def take_md() -> dict:
+        return md_cell(next(mi))
+
     cells: list[dict] = [
-        md_cell(note(0)),
-        md_cell(note(1)),
-        md_cell(note(2)),
+        take_md(),
+        take_md(),
+        take_md(),
         pip_cell_v9(),
         imports_cell_v9(),
-        md_cell(note(5)),
+        take_md(),
         config_cell_v9(),
-        md_cell(note(23)),
+        take_md(),
         lib[0],
         lib[1],
         ex[0],
-        md_cell(note(25, rewrite=True)),
+        take_md(),
         ex[1],
-        md_cell(note(28)),
-        md_cell(note(29, rewrite=True)),
+        take_md(),
+        take_md(),
         ex[2],
-        md_cell(note(31, rewrite=True)),
-        md_cell(note(32)),
+        take_md(),
+        take_md(),
         lib[2],
         lib[3],
         ex[3],
-        md_cell(note(34, rewrite=True)),
+        take_md(),
         ex[4],
-        md_cell(note(37)),
-        md_cell(note(38)),
+        take_md(),
+        take_md(),
         lib[4],
         lib[5],
         lib[6],
@@ -429,25 +492,30 @@ def build_v9_notebook() -> dict:
         lib[8],
         lib[9],
         ex[5],
-        md_cell(note(40, rewrite=True)),
+        take_md(),
         ex[6],
-        md_cell(note(43)),
+        take_md(),
         ex[7],
-        md_cell(note(46, rewrite=True)),
-        md_cell(note(47)),
+        take_md(),
+        take_md(),
         lib[10],
         lib[11],
         ex[8],
-        md_cell(note(49, rewrite=True)),
+        take_md(),
         ex[9],
-        md_cell(note(52)),
+        take_md(),
         ex[10],
-        md_cell(note(55)),
-        md_cell(note(56)),
+        take_md(),
+        take_md(),
         ex[11],
-        md_cell(note(58, rewrite=True)),
-        md_cell(note(59)),
+        take_md(),
+        take_md(),
     ]
+    try:
+        next(mi)
+        raise RuntimeError("не все md-ячейки v10_final использованы")
+    except StopIteration:
+        pass
     for cell in cells:
         if cell["cell_type"] == "code":
             text = "".join(cell["source"])
