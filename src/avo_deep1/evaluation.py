@@ -124,9 +124,10 @@ def print_prediction_examples(
         print(f"--- пример {n} ---")
         print("Заголовок:", title)
         print("Фрагмент:", snippet)
+        prob = round(float(row["prob_FAKE"]), 4)
         print(
             "Истина:", row["y_true"],
             "| Предсказание:", row["y_pred"],
-            "| P(FAKE):", row["prob_FAKE"],
+            "| Вероятность FAKE:", f"{prob:.4f}",
         )
         print()

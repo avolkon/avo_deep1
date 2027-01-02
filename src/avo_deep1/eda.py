@@ -13,31 +13,39 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
     class_counts = df["label"].value_counts()
     text_lens_char = df["text"].astype(str).str.len()
     text_lens_word = df["text"].astype(str).str.split().str.len()
+    share_real = class_counts.get("REAL", 0) / max(n_rows, 1)
     rows = [
-        {"показатель": "число строк", "значение": n_rows},
-        {"показатель": "число столбцов", "значение": n_cols},
-        {"показатель": "число классов", "значение": df["label"].nunique()},
+        {
+            "показатель": "число строк",
+            "значение": str(n_rows),
+        },
+        {
+            "показатель": "число столбцов",
+            "значение": str(n_cols),
+        },
+        {
+            "показатель": "число классов",
+            "значение": str(df["label"].nunique()),
+        },
         {
             "показатель": "REAL (шт.)",
-            "значение": int(class_counts.get("REAL", 0)),
+            "значение": str(int(class_counts.get("REAL", 0))),
         },
         {
             "показатель": "FAKE (шт.)",
-            "значение": int(class_counts.get("FAKE", 0)),
+            "значение": str(int(class_counts.get("FAKE", 0))),
         },
         {
             "показатель": "доля REAL",
-            "значение": round(
-                class_counts.get("REAL", 0) / max(n_rows, 1), 4
-            ),
+            "значение": f"{share_real:.4f}",
         },
         {
             "показатель": "средняя длина text (симв.)",
-            "значение": round(float(text_lens_char.mean()), 1),
+            "значение": f"{float(text_lens_char.mean()):.1f}",
         },
         {
             "показатель": "средняя длина text (слов)",
-            "значение": round(float(text_lens_word.mean()), 1),
+            "значение": f"{float(text_lens_word.mean()):.1f}",
         },
     ]
     return pd.DataFrame(rows)

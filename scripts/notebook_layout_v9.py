@@ -52,7 +52,7 @@ def pip_cell_v9() -> dict:
     return code_cell(
         "§0.0: установка недостающих пакетов",
         """# pip install -q gensim nltk (через subprocess, без вывода)
-__import__("subprocess").run(
+_ = __import__("subprocess").run(
     [
         __import__("sys").executable,
         "-m",
@@ -64,7 +64,7 @@ __import__("subprocess").run(
     ],
     stdout=__import__("subprocess").DEVNULL,
     stderr=__import__("subprocess").DEVNULL,
-    check=False,
+    check=True,
 )""",
     )
 
@@ -229,7 +229,7 @@ show_table(quality_report(df_raw))""",
             """samples = sample_by_class(df_raw, n=5, seed=SEED)
 for _, row in samples.iterrows():
     print('---', row['label'], '---')
-    print('Title:', format_display_text(row['title'], 120))
+    print('Заголовок:', format_display_text(row['title'], 120))
     print(format_display_text(row['text'], 400), '\\n')""",
         ),
         code_cell(
@@ -269,11 +269,13 @@ bundles = build_all_representations(tokens, SEED)
 for name, b in bundles.items():
     RUN_TIMES[f'векторизация: {name}'] = b.fit_time_sec
     msg = (
-        f'{name}: {b.fit_time_sec:.1f} с, '
-        f'train shape {b.train.shape}'
+        f'Представление {name}: {b.fit_time_sec:.1f} с, '
+        f'размерность train {b.train.shape}'
     )
     if b.explained_variance_ratio is not None:
-        msg += f', SVD дисперсия {b.explained_variance_ratio:.1%}'
+        msg += (
+            f', доля дисперсии SVD {b.explained_variance_ratio:.1%}'
+        )
     print(msg)""",
         ),
         code_cell(
@@ -305,12 +307,18 @@ RUN_TIMES['выбор представления'] = time.perf_counter() - t0
 vec_show = vec_table.sort_values(
     'macro_f1_val', ascending=False,
 ).reset_index(drop=True)
+if 'explained_var' in vec_show.columns:
+    vec_show = vec_show.assign(
+        explained_var=vec_show['explained_var'].apply(
+            lambda v: '—' if pd.isna(v) else v,
+        ),
+    )
 show_table(rename_columns_ru(vec_show, VEC_TABLE_RU))
 chosen = variant_name(best_rep, use_pca)
-print('Выбрано:', chosen)
+print('Выбрано представление:', chosen)
 print(
     'Лучший macro-F1 на validation:',
-    vec_show['macro_f1_val'].iloc[0],
+    f'{vec_show["macro_f1_val"].iloc[0]:.4f}',
 )""",
         ),
         code_cell(
@@ -354,10 +362,13 @@ best_mlp = max(
 )
 print('Выбрана сеть по validation:', best_mlp.name)
 print(
-    f'Лучшие веса эп. {best_mlp.best_epoch}, '
-    f'остановка эп. {best_mlp.stopped_epoch}',
+    f'Лучшие веса на эпохе {best_mlp.best_epoch}, '
+    f'остановка на эпохе {best_mlp.stopped_epoch}',
 )
-print('macro-F1 val:', best_mlp.val_metrics['macro_f1'])""",
+print(
+    'macro-F1 на validation:',
+    f'{best_mlp.val_metrics["macro_f1"]:.4f}',
+)""",
         ),
         code_cell(
             "§4.4: оценка на test и примеры",
@@ -367,10 +378,22 @@ m_log = compute_metrics(y_test, pred_log)
 prob_mlp = predict_mlp(best_mlp, X_test)
 pred_mlp = prob_to_pred(prob_mlp)
 m_mlp = compute_metrics(y_test, pred_mlp)
-print('Логрег test macro-F1:', m_log['macro_f1'])
-print('Логрег test accuracy:', m_log['accuracy'])
-print(best_mlp.name, 'test macro-F1:', m_mlp['macro_f1'])
-print(best_mlp.name, 'test accuracy:', m_mlp['accuracy'])
+print(
+    'Логистическая регрессия, macro-F1 на test:',
+    f'{m_log["macro_f1"]:.4f}',
+)
+print(
+    'Логистическая регрессия, accuracy на test:',
+    f'{m_log["accuracy"]:.4f}',
+)
+print(
+    f'Сеть {best_mlp.name}, macro-F1 на test:',
+    f'{m_mlp["macro_f1"]:.4f}',
+)
+print(
+    f'Сеть {best_mlp.name}, accuracy на test:',
+    f'{m_mlp["accuracy"]:.4f}',
+)
 plot_confusion_matrix_ru(m_mlp['confusion_matrix'])
 print_prediction_examples(
     prediction_examples(
@@ -417,7 +440,7 @@ best_val = cmp_df.iloc[0]
 print(
     'Выбрано по validation (macro-F1):',
     best_val['model'],
-    best_val['macro_f1_val'],
+    f'{best_val["macro_f1_val"]:.4f}',
 )""",
         ),
         code_cell(

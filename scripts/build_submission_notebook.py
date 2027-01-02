@@ -11,10 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REF = Path("/cursor/stores/bot/handoff/avo-deep1_tokenfix.ipynb")
 OUT = ROOT / "notebooks" / "avo_deep1.ipynb"
-HANDOFF = Path("/cursor/stores/bot/handoff/avo-deep1_v11_run.ipynb")
+HANDOFF = Path("/cursor/stores/bot/handoff/avo-deep1_v12_run.ipynb")
 HANDOFF_ALT = Path(
     "/cursor/stores/store-31d09400-fe3e-4758-b573-7357d1fcae1e/handoff/"
-    "avo-deep1_v11_run.ipynb"
+    "avo-deep1_v12_run.ipynb"
 )
 SRC = ROOT / "src" / "avo_deep1"
 
