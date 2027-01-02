@@ -11,10 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REF = Path("/cursor/stores/bot/handoff/avo-deep1_tokenfix.ipynb")
 OUT = ROOT / "notebooks" / "avo_deep1.ipynb"
-HANDOFF = Path("/cursor/stores/bot/handoff/avo-deep1_v8_run.ipynb")
+HANDOFF = Path("/cursor/stores/bot/handoff/avo-deep1_v10_run.ipynb")
 HANDOFF_ALT = Path(
     "/cursor/stores/store-31d09400-fe3e-4758-b573-7357d1fcae1e/handoff/"
-    "avo-deep1_v8_run.ipynb"
+    "avo-deep1_v10_run.ipynb"
 )
 SRC = ROOT / "src" / "avo_deep1"
 
@@ -760,6 +760,13 @@ def main():
     handoff = HANDOFF if HANDOFF.parent.is_dir() else HANDOFF_ALT
     _write_notebook(nb, handoff)
     code_n = sum(1 for c in nb["cells"] if c["cell_type"] == "code")
+    from notebook_def_order import check_notebook_path
+
+    def_errors = check_notebook_path(OUT)
+    if def_errors:
+        raise SystemExit(
+            "notebook def-order check failed:\n" + "\n".join(def_errors)
+        )
     print("Wrote", OUT, handoff, "cells", len(nb["cells"]), "code", code_n)
 
 

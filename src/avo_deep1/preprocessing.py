@@ -25,6 +25,12 @@ def normalization_key(text: str) -> str:
     return " ".join(s.split())
 
 
+def _is_blank_text(text) -> bool:
+    if pd.isna(text):
+        return True
+    return str(text).strip() == ""
+
+
 @lru_cache(maxsize=100_000)
 def _stem_word(word: str) -> str:
     return _stemmer.stem(word)
@@ -49,12 +55,6 @@ def preprocess(text: str) -> list[str]:
             continue
         out.append(_stem_word(t))
     return out
-
-
-def _is_blank_text(text) -> bool:
-    if pd.isna(text):
-        return True
-    return str(text).strip() == ""
 
 
 def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
