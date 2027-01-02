@@ -17,7 +17,7 @@ _split_at = bsn._split_at
 code_cell = bsn.code_cell
 md_cell = bsn.md_cell
 
-FINAL_PATH = Path("/cursor/stores/bot/handoff/avo-deep1_v12_final.ipynb")
+FINAL_PATH = Path("/cursor/stores/bot/handoff/avo-deep1_v13_final.ipynb")
 FINAL_MD_INDICES = [
     0, 1, 2, 5, 7, 11, 13, 14, 16, 17, 21, 23, 24, 32, 34, 36, 37, 41, 43, 45,
     46, 48, 49,
@@ -29,29 +29,7 @@ def _load_final() -> list[dict]:
 
 
 def final_md(idx: int) -> str:
-    text = "".join(_load_final()[idx]["source"])
-    if idx == 11:
-        text = text.replace(
-            "Контрольная сумма `SHA-256` загруженного файла совпала с "
-            "ожидаемой (в конце строки проверки стоит `True`).",
-            "В выводе загрузки напечатано «SHA-256 совпадает с эталоном: "
-            "да».",
-        )
-    if idx == 48:
-        text = text.replace(
-            "Расчёты шли на `CPU`.",
-            "В сводке напечатано «Устройство: процессор (CPU)».",
-        )
-    if idx == 43:
-        text = text.replace(
-            "Первые шесть строк таблицы показывают",
-            "Первые шесть примеров показывают",
-        )
-        text = text.replace(
-            "Последние четыре строки содержат",
-            "Следующие четыре примера содержат",
-        )
-    return text
+    return "".join(_load_final()[idx]["source"])
 
 
 def pip_cell_v9() -> dict:
@@ -578,7 +556,7 @@ def build_v9_notebook() -> dict:
     ]
     try:
         next(mi)
-        raise RuntimeError("не все md-ячейки v12_final использованы")
+        raise RuntimeError("не все md-ячейки v13_final использованы")
     except StopIteration:
         pass
     for cell in cells:

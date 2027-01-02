@@ -3,7 +3,12 @@
 Учебный проект Яндекс Практикума «Домашнее задание № 1. Базовые методы классификации текста». Вариант 1: бинарная классификация английских новостей REAL/FAKE (датасет [hassanamin/textdb3](https://www.kaggle.com/datasets/hassanamin/textdb3)).
 
 ## Состояние
-Реализованы пакет `src/avo_deep1/`, тесты, CLI и автономный ноутбук `notebooks/avo_deep1.ipynb`.
+Реализованы пакет `src/avo_deep1/`, тесты, CLI и автономный ноутбук `notebooks/avo_deep1.ipynb` (итоговый прогон с выводами на Kaggle, V13).
+
+## Результаты (Kaggle, V13)
+- **Представление:** полный **TF-IDF** (20 000 признаков), выбрано по validation.
+- **Логистическая регрессия:** macro-F1 validation **0,9216** / test **0,9095**; accuracy test **0,9096**.
+- **MLP-C** (итоговая сеть): macro-F1 validation **0,9359** / test **0,9371**; accuracy test **0,9372**.
 
 ## Запуск на Kaggle
 1. Создать ноутбук из `notebooks/avo_deep1.ipynb` (или загрузить файл).
