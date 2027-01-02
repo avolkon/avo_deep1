@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass, field
 
 import matplotlib.pyplot as plt
@@ -83,11 +82,11 @@ class TrainResult:
     name: str
     train_metrics: dict
     val_metrics: dict
-    train_time_sec: float
     history: list[dict] = field(default_factory=list)
     model: object | None = None
     scaler: StandardScaler | None = None
     n_params: int | None = None
+    best_epoch: int = 0
     stopped_epoch: int = 0
 
 
@@ -102,7 +101,6 @@ def train_logistic(
     from avo_deep1.evaluation import compute_metrics, prob_to_pred
 
     use_sparse = sparse.issparse(X_train)
-    t0 = time.perf_counter()
     scaler = None
     if use_sparse:
         clf = LogisticRegression(
@@ -112,6 +110,7 @@ def train_logistic(
         clf.fit(X_train, y_train)
         prob_tr = clf.predict_proba(X_train)[:, 1]
         prob_va = clf.predict_proba(X_val)[:, 1]
+        n_params = int(clf.coef_.size + clf.intercept_.size)
     else:
         scaler = StandardScaler()
         Xtr = scaler.fit_transform(np.asarray(X_train, dtype=np.float64))
@@ -123,17 +122,17 @@ def train_logistic(
         clf.fit(Xtr, y_train)
         prob_tr = clf.predict_proba(Xtr)[:, 1]
         prob_va = clf.predict_proba(Xva)[:, 1]
+        n_params = int(clf.coef_.size + clf.intercept_.size)
 
     pred_tr = prob_to_pred(prob_tr)
     pred_va = prob_to_pred(prob_va)
-    elapsed = time.perf_counter() - t0
     return TrainResult(
         name="logistic_regression",
         train_metrics=compute_metrics(y_train, pred_tr),
         val_metrics=compute_metrics(y_val, pred_va),
-        train_time_sec=elapsed,
         model=clf,
         scaler=scaler,
+        n_params=n_params,
     )
 
 
@@ -144,19 +143,15 @@ def train_mlp(
     y_val: np.ndarray,
     arch_key: str,
     seed: int,
-    device: torch.device | None = None,
 ) -> TrainResult:
     """Обучает MLP с ранней остановкой по validation loss."""
     from avo_deep1.evaluation import compute_metrics, prob_to_pred
 
     set_seeds(seed)
-    device = device or get_device()
+    device = get_device()
     use_sparse = sparse.issparse(X_train)
     spec = ARCHITECTURES[arch_key]
-    if use_sparse:
-        in_dim = X_train.shape[1]
-    else:
-        in_dim = np.asarray(X_train).shape[1]
+    in_dim = X_train.shape[1] if use_sparse else np.asarray(X_train).shape[1]
 
     net = MLPBinary(in_dim, spec["hidden_layers"], spec["dropout"]).to(device)
     n_params = net.count_params()
@@ -189,12 +184,13 @@ def train_mlp(
     best_val_loss = float("inf")
     patience_left = config.MLP_PATIENCE
     history: list[dict] = []
-    t0 = time.perf_counter()
     n = len(y_train)
     bs = config.MLP_BATCH_SIZE
+    best_epoch = 0
     stopped_epoch = 0
 
-    for epoch in range(config.MLP_MAX_EPOCHS):
+    for epoch_idx in range(config.MLP_MAX_EPOCHS):
+        epoch = epoch_idx + 1
         net.train()
         perm = np.random.permutation(n)
         train_loss = 0.0
@@ -239,6 +235,7 @@ def train_mlp(
 
         if val_loss < best_val_loss - 1e-5:
             best_val_loss = val_loss
+            best_epoch = epoch
             best_state = {
                 k: v.cpu().clone()
                 for k, v in net.state_dict().items()
@@ -259,16 +256,15 @@ def train_mlp(
 
     pred_tr = prob_to_pred(prob_tr)
     pred_va = prob_to_pred(prob_va)
-    elapsed = time.perf_counter() - t0
     return TrainResult(
         name=f"mlp_{arch_key}",
         train_metrics=compute_metrics(y_train, pred_tr),
         val_metrics=compute_metrics(y_val, pred_va),
-        train_time_sec=elapsed,
         history=history,
         model=net,
         scaler=res_scaler,
         n_params=n_params,
+        best_epoch=best_epoch,
         stopped_epoch=stopped_epoch,
     )
 
@@ -280,7 +276,7 @@ def plot_mlp_histories(
     """
     Графики train/val loss и macro-F1 по эпохам для нескольких MLP.
 
-    Показывает эпоху ранней остановки в заголовке каждого графика.
+    Показывает эпоху лучших весов и эпоху остановки.
     """
     n = len(results)
     fig, axes = plt.subplots(2, n, figsize=figsize, squeeze=False)
@@ -290,7 +286,8 @@ def plot_mlp_histories(
         axes[0, j].plot(ep, tr_loss, label="train")
         axes[0, j].plot(ep, [h["val_loss"] for h in res.history], label="val")
         axes[0, j].set_title(
-            f"{res.name}, остановка эп.{res.stopped_epoch}"
+            f"{res.name}: лучшая эп.{res.best_epoch}, "
+            f"остановка эп.{res.stopped_epoch}"
         )
         axes[0, j].set_ylabel("loss")
         axes[0, j].legend(fontsize=8)
@@ -308,13 +305,9 @@ def plot_mlp_histories(
     return fig
 
 
-def predict_mlp(
-    result: TrainResult,
-    X,
-    device: torch.device | None = None,
-) -> np.ndarray:
+def predict_mlp(result: TrainResult, X) -> np.ndarray:
     """Вероятности FAKE для MLP."""
-    device = device or get_device()
+    device = get_device()
     net = result.model
     assert isinstance(net, MLPBinary)
     use_sparse = sparse.issparse(X)
@@ -330,10 +323,7 @@ def predict_mlp(
         return torch.sigmoid(net(Xt)).cpu().numpy()
 
 
-def predict_logistic(
-    result: TrainResult,
-    X,
-) -> np.ndarray:
+def predict_logistic(result: TrainResult, X) -> np.ndarray:
     """Вероятности FAKE для логрегрессии."""
     clf = result.model
     assert isinstance(clf, LogisticRegression)

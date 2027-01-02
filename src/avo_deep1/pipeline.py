@@ -169,7 +169,6 @@ def run(
         arch_rows.append({
             "architecture": r.name,
             "n_params": r.n_params,
-            "time_sec": round(r.train_time_sec, 2),
             "macro_f1_train": r.train_metrics["macro_f1"],
             "macro_f1_val": r.val_metrics["macro_f1"],
         })

@@ -6,10 +6,8 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
-    classification_report,
     confusion_matrix,
     f1_score,
-    precision_recall_fscore_support,
 )
 
 LABEL_TO_INT = {"REAL": 0, "FAKE": 1}
@@ -21,37 +19,17 @@ def encode_labels(series: pd.Series) -> np.ndarray:
     return series.map(LABEL_TO_INT).to_numpy(dtype=np.int64)
 
 
-def compute_metrics(
-    y_true: np.ndarray,
-    y_pred: np.ndarray,
-) -> dict:
-    """
-    Считает macro-F1, accuracy и метрики по классам.
-
-    Порог для вероятности FAKE фиксирован: 0.5.
-    """
+def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
+    """Считает macro-F1, accuracy и матрицу ошибок (порог 0.5)."""
     macro_f1 = float(f1_score(y_true, y_pred, average="macro"))
     acc = float(accuracy_score(y_true, y_pred))
-    prec, rec, f1, _ = precision_recall_fscore_support(
-        y_true, y_pred, labels=[0, 1], zero_division=0,
-    )
-    out = {
+    return {
         "macro_f1": round(macro_f1, 4),
         "accuracy": round(acc, 4),
-        "precision_REAL": round(float(prec[0]), 4),
-        "recall_REAL": round(float(rec[0]), 4),
-        "f1_REAL": round(float(f1[0]), 4),
-        "precision_FAKE": round(float(prec[1]), 4),
-        "recall_FAKE": round(float(rec[1]), 4),
-        "f1_FAKE": round(float(f1[1]), 4),
+        "confusion_matrix": confusion_matrix(
+            y_true, y_pred, labels=[0, 1],
+        ).tolist(),
     }
-    out["confusion_matrix"] = confusion_matrix(
-        y_true, y_pred, labels=[0, 1],
-    ).tolist()
-    out["classification_report"] = classification_report(
-        y_true, y_pred, target_names=["REAL", "FAKE"], zero_division=0,
-    )
-    return out
 
 
 def prediction_examples(
@@ -63,7 +41,7 @@ def prediction_examples(
     n_per_class: int = 3,
 ) -> pd.DataFrame:
     """
-    Примеры верных предсказаний и самых уверенных ошибок.
+    Примеры: до n_per_class верных предсказаний на класс и уверенные ошибки.
 
     Ошибки REAL→FAKE: наибольшая prob_FAKE; FAKE→REAL: наименьшая prob_FAKE.
     """
@@ -71,15 +49,17 @@ def prediction_examples(
     work["y_true"] = [INT_TO_LABEL[int(y)] for y in y_true]
     work["y_pred"] = [INT_TO_LABEL[int(y)] for y in y_pred]
     work["prob_FAKE"] = np.round(y_prob_fake, 4)
+    work["correct"] = work["y_true"] == work["y_pred"]
     work["snippet"] = work["text"].astype(str).str.slice(0, 200)
 
     parts: list[pd.DataFrame] = []
     for label in ("REAL", "FAKE"):
-        sub = work.loc[work["y_true"] == label]
+        sub = work.loc[(work["y_true"] == label) & work["correct"]]
         k = min(n_per_class, len(sub))
-        parts.append(sub.sample(k, random_state=seed))
+        if k:
+            parts.append(sub.sample(k, random_state=seed))
 
-    wrong = work.loc[work["y_true"] != work["y_pred"]]
+    wrong = work.loc[~work["correct"]]
     fn_real = wrong.loc[wrong["y_true"] == "REAL"].nlargest(2, "prob_FAKE")
     fn_fake = wrong.loc[wrong["y_true"] == "FAKE"].nsmallest(2, "prob_FAKE")
     parts.extend([fn_real, fn_fake])

@@ -90,12 +90,11 @@ def text_lengths(df: pd.DataFrame) -> pd.Series:
     return df["text"].astype(str).str.len()
 
 
-def plot_lengths(df: pd.DataFrame, ax=None):
+def plot_lengths(df: pd.DataFrame):
     """Гистограмма длин text по классам."""
     import matplotlib.pyplot as plt
 
-    if ax is None:
-        _, ax = plt.subplots(figsize=(8, 4))
+    _, ax = plt.subplots(figsize=(8, 4))
     for label in sorted(df["label"].unique()):
         sub = df.loc[df["label"] == label]
         lens = text_lengths(sub)

@@ -15,9 +15,9 @@ def test_mean_embedding_empty():
         seed=42,
         epochs=1,
     )
-    v = mean_embedding([], model, 10)
+    v = mean_embedding([], model)
     assert np.allclose(v, 0)
-    v2 = mean_embedding(["zzzunknown"], model, 10, use_vocab_only=True)
+    v2 = mean_embedding(["zzzunknown"], model, use_vocab_only=True)
     assert np.allclose(v2, 0)
 
 
@@ -31,7 +31,7 @@ def test_mean_embedding_average():
         seed=42,
         epochs=5,
     )
-    v = mean_embedding(["cat", "dog"], model, 4, use_vocab_only=True)
+    v = mean_embedding(["cat", "dog"], model, use_vocab_only=True)
     manual = (model.wv["cat"] + model.wv["dog"]) / 2
     assert np.allclose(v, manual, atol=1e-5)
 

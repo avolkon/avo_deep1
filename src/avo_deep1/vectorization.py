@@ -33,7 +33,6 @@ class VectorBundle:
 def mean_embedding(
     tokens: list[str],
     model: Word2Vec | FastText,
-    dim: int,
     use_vocab_only: bool = True,
 ) -> np.ndarray:
     """
@@ -41,6 +40,7 @@ def mean_embedding(
 
     Для пустого текста или отсутствия слов в словаре — нулевой вектор.
     """
+    dim = config.W2V_VECTOR_SIZE
     if not tokens:
         return np.zeros(dim, dtype=np.float32)
     vecs: list[np.ndarray] = []
@@ -61,7 +61,7 @@ def _tokens_to_strings(token_lists: list[list[str]]) -> list[str]:
 
 
 def fit_tfidf(train_tokens: list[list[str]]) -> TfidfVectorizer:
-    """TF-IDF только на train [проектное решение]."""
+    """TF-IDF только на train."""
     vec = TfidfVectorizer(
         tokenizer=lambda x: x.split(),
         preprocessor=lambda x: x,
@@ -116,23 +116,10 @@ def embed_corpus(
     use_vocab_only: bool,
 ) -> np.ndarray:
     """Строит усреднённые эмбеддинги документов."""
-    dim = config.W2V_VECTOR_SIZE
     return np.vstack([
-        mean_embedding(t, model, dim, use_vocab_only=use_vocab_only)
+        mean_embedding(t, model, use_vocab_only=use_vocab_only)
         for t in token_lists
     ])
-
-
-def oov_rate(token_lists: list[list[str]], w2v: Word2Vec) -> float:
-    """Доля OOV-токенов относительно словаря Word2Vec."""
-    total = 0
-    oov = 0
-    for toks in token_lists:
-        for w in toks:
-            total += 1
-            if w not in w2v.wv:
-                oov += 1
-    return oov / max(total, 1)
 
 
 def fit_pca_sparse(X_train, seed: int) -> TruncatedSVD:
@@ -199,15 +186,12 @@ def build_all_representations(
     tf_train = transform_tfidf(tfidf_vec, tokens["train"])
     tf_val = transform_tfidf(tfidf_vec, tokens["validation"])
     tf_test = transform_tfidf(tfidf_vec, tokens["test"])
-    tfidf_fit_sec = time.perf_counter() - t0
-
-    t0 = time.perf_counter()
     svd = fit_pca_sparse(tf_train, seed)
     ev = float(svd.explained_variance_ratio_.sum())
     pca_tr = apply_pca(svd, tf_train)
     pca_va = apply_pca(svd, tf_val)
     pca_te = apply_pca(svd, tf_test)
-    svd_sec = time.perf_counter() - t0
+    tfidf_sec = time.perf_counter() - t0
 
     bundles: dict[str, VectorBundle] = {}
     bundles["tfidf"] = VectorBundle(
@@ -219,12 +203,8 @@ def build_all_representations(
         pca_validation=pca_va,
         pca_test=pca_te,
         explained_variance_ratio=ev,
-        fit_time_sec=tfidf_fit_sec + svd_sec,
-        extra={
-            "svd_ratios": svd.explained_variance_ratio_,
-            "tfidf_fit_sec": round(tfidf_fit_sec, 3),
-            "svd_sec": round(svd_sec, 3),
-        },
+        fit_time_sec=tfidf_sec,
+        extra={"svd_ratios": svd.explained_variance_ratio_},
     )
 
     t0 = time.perf_counter()
@@ -233,7 +213,6 @@ def build_all_representations(
     w2v_val = embed_corpus(tokens["validation"], w2v, True)
     w2v_test = embed_corpus(tokens["test"], w2v, True)
     w2v_sec = time.perf_counter() - t0
-    oov = oov_rate(tokens["train"] + tokens["validation"], w2v)
     viz_2d, viz_expl = fit_viz_pca_2d(w2v_train, seed)
     bundles["word2vec"] = VectorBundle(
         name="word2vec",
@@ -242,7 +221,6 @@ def build_all_representations(
         test=w2v_test,
         fit_time_sec=w2v_sec,
         extra={
-            "oov_rate": round(oov, 4),
             "viz_2d": viz_2d,
             "viz_explained": viz_expl,
         },

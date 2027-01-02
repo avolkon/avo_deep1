@@ -128,7 +128,7 @@ def _split_at(text: str, marker: str) -> tuple[str, str]:
 
 def code_cell(title: str, body: str) -> dict:
     body = body.strip()
-    src = f"# @title {title}\n{body}\n"
+    src = f"# @title {title}\n\n{body}\n"
     return {
         "cell_type": "code",
         "metadata": {},
@@ -282,7 +282,9 @@ np.random.seed(SEED)
 torch.manual_seed(SEED)
 if torch.cuda.is_available():
     torch.cuda.manual_seed_all(SEED)
+
 """
+    tail = tail.rstrip() + "\n"
     cfg = re.sub(r"\nDEV_DATA_DIR:.*\n", "\n", cfg)
     cfg = re.sub(r"DATASET_VERSION: int = \d+\n", "", cfg)
     return code_cell("§0.2: константы и seed", cfg + tail)
@@ -317,6 +319,31 @@ def _notebook_data_module() -> str:
     locate = locate.replace(
         "path = locate_dataset(**locate_kw)",
         "path = locate_dataset()",
+    )
+    locate = re.sub(
+        r"def load_data\(path: Path \| None = None[^)]*\)[\s\S]*?return validate_dataframe\(df\)",
+        (
+            "def load_data() -> pd.DataFrame:\n"
+            '    """Загружает CSV из locate_dataset с проверкой SHA-256."""\n'
+            "    path = locate_dataset()\n"
+            "    print('Путь:', path.resolve())\n"
+            "    digest = _sha256_file(path)\n"
+            "    ok = digest == EXPECTED_SHA256\n"
+            "    print(\n"
+            "        'SHA-256:', digest,\n"
+            "        '(ожидается', EXPECTED_SHA256 + ')',\n"
+            "        ok,\n"
+            "    )\n"
+            "    if not ok:\n"
+            "        raise DataLoadError(\n"
+            '            f"SHA-256 не совпадает: ожидалось {EXPECTED_SHA256}, "\n'
+            '            f"получено {digest}."\n'
+            "        )\n"
+            "    df = pd.read_csv(path, encoding='utf-8')\n"
+            "    return validate_dataframe(df)"
+        ),
+        locate,
+        count=1,
     )
     return d1, locate
 
@@ -716,7 +743,12 @@ def _write_notebook(nb: dict, path: Path) -> None:
 
 
 def main():
-    nb = build()
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from notebook_layout_v9 import build_v9_notebook
+
+    nb = build_v9_notebook()
     for cell in nb["cells"]:
         if cell["cell_type"] == "code":
             text = "".join(cell["source"])

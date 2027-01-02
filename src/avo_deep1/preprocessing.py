@@ -97,10 +97,49 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         stats["removed_label_conflict"] = int(conflict_mask.sum())
         work = work.loc[~conflict_mask].copy()
 
-    work = work.drop_duplicates(subset=["_norm_key"], keep="first")
+    norm_dup = work.duplicated(subset=["_norm_key"], keep="first")
+    stats["removed_duplicate_normalized"] = int(norm_dup.sum())
+    work = work.loc[~norm_dup].copy()
     work = work.drop(columns=["_norm_key"]).reset_index(drop=True)
     stats["rows_after_clean"] = len(work)
     return work, stats
+
+
+def cleaning_summary_table(stats: dict) -> pd.DataFrame:
+    """Таблица шагов очистки с русскими названиями."""
+    rows = [
+        ("исходных строк", stats["rows_initial"], "—"),
+        (
+            "удалено: пустая метка",
+            stats.get("removed_missing_label", 0),
+            "—",
+        ),
+        (
+            "удалено: пустой text",
+            stats["removed_blank_text"],
+            "—",
+        ),
+        (
+            "удалено: дубликат text",
+            stats["removed_duplicate_text"],
+            "—",
+        ),
+        (
+            "удалено: конфликт меток (норм. ключ)",
+            stats.get("removed_label_conflict", 0),
+            "—",
+        ),
+        (
+            "удалено: дубликат по норм. ключу",
+            stats.get("removed_duplicate_normalized", 0),
+            "—",
+        ),
+        ("строк после очистки", stats["rows_after_clean"], "—"),
+    ]
+    return pd.DataFrame(
+        rows,
+        columns=["этап", "число строк", "примечание"],
+    )
 
 
 def preprocess_series(series: pd.Series) -> list[list[str]]:

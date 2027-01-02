@@ -27,7 +27,11 @@ def _find_in_kaggle_input() -> Path | None:
     root = config.KAGGLE_INPUT_ROOT
     if not root.is_dir():
         return None
-    matches = list(root.rglob(config.DATASET_FILENAME))
+    raw = list(root.rglob(config.DATASET_FILENAME))
+    seen: dict[str, Path] = {}
+    for p in raw:
+        seen[str(p.resolve())] = p
+    matches = list(seen.values())
     if not matches:
         return None
     if len(matches) == 1:
@@ -37,7 +41,7 @@ def _find_in_kaggle_input() -> Path | None:
         return preferred[0]
     raise DataLoadError(
         "Найдено несколько файлов fake_or_real_news.csv в /kaggle/input/: "
-        + ", ".join(str(p) for p in matches)
+        + ", ".join(str(p.resolve()) for p in matches)
     )
 
 
