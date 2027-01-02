@@ -164,8 +164,8 @@ def plot_embeddings_2d(
             coords[mask, 0], coords[mask, 1],
             c=colors.get(lab, "gray"), alpha=0.4, s=12, label=lab,
         )
-    xlabel = "PC1"
-    ylabel = "PC2"
+    xlabel = "главная компонента 1"
+    ylabel = "главная компонента 2"
     if explained is not None and len(explained) >= 2:
         xlabel += f" ({explained[0]:.1%})"
         ylabel += f" ({explained[1]:.1%})"
@@ -269,3 +269,27 @@ def variant_name(rep: str, use_pca: bool) -> str:
     if rep != "tfidf":
         return rep
     return f"{rep}" + ("_pca" if use_pca else "")
+
+
+REP_INTERNAL_TO_LABEL: dict[str, str] = {
+    "tfidf": "TF-IDF",
+    "tfidf_pca": "TF-IDF + SVD (100)",
+    "word2vec": "Word2Vec",
+    "fasttext": "FastText",
+}
+
+BUNDLE_NAME_TO_LABEL: dict[str, str] = {
+    "tfidf": "TF-IDF",
+    "word2vec": "Word2Vec",
+    "fasttext": "FastText",
+}
+
+
+def display_variant_label(internal_key: str) -> str:
+    """Отображаемое имя варианта представления."""
+    return REP_INTERNAL_TO_LABEL.get(internal_key, internal_key)
+
+
+def display_bundle_label(bundle_name: str) -> str:
+    """Имя базового представления для сообщений о построении."""
+    return BUNDLE_NAME_TO_LABEL.get(bundle_name, bundle_name)

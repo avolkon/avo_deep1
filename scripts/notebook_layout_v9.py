@@ -17,7 +17,7 @@ _split_at = bsn._split_at
 code_cell = bsn.code_cell
 md_cell = bsn.md_cell
 
-FINAL_PATH = Path("/cursor/stores/bot/handoff/avo-deep1_v10_final.ipynb")
+FINAL_PATH = Path("/cursor/stores/bot/handoff/avo-deep1_v12_final.ipynb")
 FINAL_MD_INDICES = [
     0, 1, 2, 5, 7, 11, 13, 14, 16, 17, 21, 23, 24, 32, 34, 36, 37, 41, 43, 45,
     46, 48, 49,
@@ -30,11 +30,17 @@ def _load_final() -> list[dict]:
 
 def final_md(idx: int) -> str:
     text = "".join(_load_final()[idx]["source"])
-    if idx == 21:
+    if idx == 11:
         text = text.replace(
-            " Столбец «примечание» во всех строках содержит прочерк "
-            "и дополнительных сведений не даёт.",
-            " В таблице только этап и число строк.",
+            "Контрольная сумма `SHA-256` загруженного файла совпала с "
+            "ожидаемой (в конце строки проверки стоит `True`).",
+            "В выводе загрузки напечатано «SHA-256 совпадает с эталоном: "
+            "да».",
+        )
+    if idx == 48:
+        text = text.replace(
+            "Расчёты шли на `CPU`.",
+            "В сводке напечатано «Устройство: процессор (CPU)».",
         )
     if idx == 43:
         text = text.replace(
@@ -131,12 +137,29 @@ VEC_TABLE_RU = {
 
 VAL_MODEL_TABLE_RU = {
     "model": "модель",
-    "params": "параметры",
-    "macro_f1_train": "macro-F1 (train)",
-    "macro_f1_val": "macro-F1 (validation)",
+    "params": "парам.",
+    "macro_f1_train": "F1 (train)",
+    "macro_f1_val": "F1 (validation)",
     "accuracy_val": "accuracy (validation)",
-    "macro_f1_test": "macro-F1 (test)",
+}
+
+TEST_MODEL_TABLE_RU = {
+    "model": "модель",
+    "macro_f1_test": "F1 (test)",
     "accuracy_test": "accuracy (test)",
+}
+
+RUN_STAGE_LABELS = {
+    "загрузка данных": "Загрузка данных",
+    "предобработка и разбиение": "Предобработка и разбиение",
+    "векторизация: tfidf": "TF-IDF и сжатие",
+    "векторизация: word2vec": "Word2Vec",
+    "векторизация: fasttext": "FastText",
+    "выбор представления": "Выбор представления",
+    "обучение: логрегрессия": "Логистическая регрессия",
+    "обучение: mlp_A": "MLP-A",
+    "обучение: mlp_B": "MLP-B",
+    "обучение: mlp_C": "MLP-C",
 }"""
     return code_cell("§0.1: импорты", body)
 
@@ -243,7 +266,7 @@ splits, tokens, dedupe_n = dedupe_after_preprocess(splits, tokens)
 RUN_TIMES['предобработка и разбиение'] = time.perf_counter() - t0
 show_table(cleaning_summary_table(clean_stats))
 print('Удалено пересечений после токенизации:', dedupe_n)
-print('Размеры:', {k: len(v) for k, v in splits.items()})
+show_table(split_summary_table(splits))
 check_splits(splits)""",
         ),
         code_cell(
@@ -268,13 +291,14 @@ t0 = time.perf_counter()
 bundles = build_all_representations(tokens, SEED)
 for name, b in bundles.items():
     RUN_TIMES[f'векторизация: {name}'] = b.fit_time_sec
+    rep_label = display_bundle_label(name)
     msg = (
-        f'Представление {name}: {b.fit_time_sec:.1f} с, '
+        f'Представление {rep_label}: {b.fit_time_sec:.1f} с, '
         f'размерность train {b.train.shape}'
     )
     if b.explained_variance_ratio is not None:
         msg += (
-            f', доля дисперсии SVD {b.explained_variance_ratio:.1%}'
+            f', доля дисперсии SVD {b.explained_variance_ratio:.4f}'
         )
     print(msg)""",
         ),
@@ -285,6 +309,11 @@ n_viz = min(PCA_VIZ_SAMPLE, len(splits['train']))
 idx = rng.choice(len(splits['train']), size=n_viz, replace=False)
 labels_viz = splits['train']['label'].iloc[idx].tolist()
 fig, axes = plt.subplots(1, 3, figsize=(14, 4))
+plot_titles = {
+    'tfidf': 'TF-IDF',
+    'word2vec': 'Word2Vec',
+    'fasttext': 'FastText',
+}
 for ax, rep in zip(axes, ['tfidf', 'word2vec', 'fasttext']):
     b = bundles[rep]
     if rep == 'tfidf':
@@ -293,7 +322,7 @@ for ax, rep in zip(axes, ['tfidf', 'word2vec', 'fasttext']):
     else:
         coords = b.extra['viz_2d'][idx]
         expl = b.extra['viz_explained']
-    plot_embeddings_2d(coords, labels_viz, rep, expl, ax)
+    plot_embeddings_2d(coords, labels_viz, plot_titles[rep], expl, ax)
 plt.tight_layout()
 plt.show()""",
         ),
@@ -310,11 +339,12 @@ vec_show = vec_table.sort_values(
 if 'explained_var' in vec_show.columns:
     vec_show = vec_show.assign(
         explained_var=vec_show['explained_var'].apply(
-            lambda v: '—' if pd.isna(v) else v,
+            lambda v: '—' if pd.isna(v) else f'{float(v):.4f}',
         ),
     )
+vec_show['variant'] = vec_show['variant'].map(display_variant_label)
 show_table(rename_columns_ru(vec_show, VEC_TABLE_RU))
-chosen = variant_name(best_rep, use_pca)
+chosen = display_variant_label(variant_name(best_rep, use_pca))
 print('Выбрано представление:', chosen)
 print(
     'Лучший macro-F1 на validation:',
@@ -351,16 +381,16 @@ for r in mlp_results:
         'macro_f1_val': r.val_metrics['macro_f1'],
         'accuracy_val': r.val_metrics['accuracy'],
     })
-show_table(
-    rename_columns_ru(pd.DataFrame(val_rows), VAL_MODEL_TABLE_RU),
-)
+val_df = pd.DataFrame(val_rows)
+val_df['model'] = val_df['model'].map(display_model_name)
+show_table(rename_columns_ru(val_df, VAL_MODEL_TABLE_RU))
 plot_mlp_histories(mlp_results)
 plt.show()
 best_mlp = max(
     mlp_results,
     key=lambda x: (x.val_metrics['macro_f1'], -x.n_params),
 )
-print('Выбрана сеть по validation:', best_mlp.name)
+print('Выбрана сеть по validation:', display_model_name(best_mlp.name))
 print(
     f'Лучшие веса на эпохе {best_mlp.best_epoch}, '
     f'остановка на эпохе {best_mlp.stopped_epoch}',
@@ -386,12 +416,13 @@ print(
     'Логистическая регрессия, accuracy на test:',
     f'{m_log["accuracy"]:.4f}',
 )
+mlp_label = display_model_name(best_mlp.name)
 print(
-    f'Сеть {best_mlp.name}, macro-F1 на test:',
+    f'Сеть {mlp_label}, macro-F1 на test:',
     f'{m_mlp["macro_f1"]:.4f}',
 )
 print(
-    f'Сеть {best_mlp.name}, accuracy на test:',
+    f'Сеть {mlp_label}, accuracy на test:',
     f'{m_mlp["accuracy"]:.4f}',
 )
 plot_confusion_matrix_ru(m_mlp['confusion_matrix'])
@@ -435,7 +466,16 @@ for r in mlp_results:
 cmp_df = pd.DataFrame(cmp_rows).sort_values(
     'macro_f1_val', ascending=False,
 )
-show_table(rename_columns_ru(cmp_df, VAL_MODEL_TABLE_RU))
+cmp_df['model'] = cmp_df['model'].map(display_model_name)
+fit_cmp = cmp_df[
+    [
+        'model', 'params', 'macro_f1_train',
+        'macro_f1_val', 'accuracy_val',
+    ]
+]
+test_cmp = cmp_df[['model', 'macro_f1_test', 'accuracy_test']]
+show_table(rename_columns_ru(fit_cmp, VAL_MODEL_TABLE_RU))
+show_table(rename_columns_ru(test_cmp, TEST_MODEL_TABLE_RU))
 best_val = cmp_df.iloc[0]
 print(
     'Выбрано по validation (macro-F1):',
@@ -461,13 +501,15 @@ order = [
 rows = []
 for key in order:
     if key in RUN_TIMES:
-        rows.append({'этап': key, 'сек': round(RUN_TIMES[key], 2)})
+        label = RUN_STAGE_LABELS.get(key, key)
+        rows.append({'этап': label, 'сек': round(RUN_TIMES[key], 2)})
 for key, val in RUN_TIMES.items():
     if key not in order:
-        rows.append({'этап': key, 'сек': round(val, 2)})
+        label = RUN_STAGE_LABELS.get(key, key)
+        rows.append({'этап': label, 'сек': round(val, 2)})
 show_table(pd.DataFrame(rows))
 wall = time.perf_counter() - (RUN_WALL_T0 or 0.0)
-print('Устройство:', device)
+print('Устройство:', format_device_label(device))
 print('Общее время прогона (с):', round(wall, 1))""",
         ),
     ]
@@ -536,7 +578,7 @@ def build_v9_notebook() -> dict:
     ]
     try:
         next(mi)
-        raise RuntimeError("не все md-ячейки v10_final использованы")
+        raise RuntimeError("не все md-ячейки v12_final использованы")
     except StopIteration:
         pass
     for cell in cells:

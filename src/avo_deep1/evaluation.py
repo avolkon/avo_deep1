@@ -98,11 +98,14 @@ def plot_confusion_matrix_ru(
     ax.set_xlabel("Предсказанный класс")
     ax.set_ylabel("Истинный класс")
     ax.set_title(title)
+    peak = int(arr.max()) if arr.size else 0
     for i in range(2):
         for j in range(2):
+            val = int(arr[i, j])
+            text_color = "white" if peak and val > peak / 2 else "black"
             ax.text(
-                j, i, str(arr[i, j]),
-                ha="center", va="center", color="0.2",
+                j, i, str(val),
+                ha="center", va="center", color=text_color,
             )
     plt.tight_layout()
     plt.show()

@@ -31,6 +31,26 @@ def get_device() -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
+MODEL_DISPLAY_NAMES: dict[str, str] = {
+    "logistic_regression": "Логистическая регрессия",
+    "mlp_A": "MLP-A",
+    "mlp_B": "MLP-B",
+    "mlp_C": "MLP-C",
+}
+
+
+def display_model_name(internal_name: str) -> str:
+    """Русское отображаемое имя модели для печати."""
+    return MODEL_DISPLAY_NAMES.get(internal_name, internal_name)
+
+
+def format_device_label(device: torch.device) -> str:
+    """Подпись устройства для отчёта о прогоне."""
+    if device.type == "cuda":
+        return "видеокарта (GPU)"
+    return "процессор (CPU)"
+
+
 def _to_dense_batch(X, indices: np.ndarray) -> np.ndarray:
     """Извлекает плотный батч по индексам."""
     if sparse.issparse(X):
@@ -286,10 +306,10 @@ def plot_mlp_histories(
         axes[0, j].plot(ep, tr_loss, label="train")
         axes[0, j].plot(ep, [h["val_loss"] for h in res.history], label="val")
         axes[0, j].set_title(
-            f"{res.name}: лучшая эп.{res.best_epoch}, "
+            f"{display_model_name(res.name)}: лучшая эп.{res.best_epoch}, "
             f"остановка эп.{res.stopped_epoch}"
         )
-        axes[0, j].set_ylabel("loss")
+        axes[0, j].set_ylabel("функция потерь")
         axes[0, j].legend(fontsize=8)
 
         axes[1, j].plot(

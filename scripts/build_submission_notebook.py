@@ -11,10 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REF = Path("/cursor/stores/bot/handoff/avo-deep1_tokenfix.ipynb")
 OUT = ROOT / "notebooks" / "avo_deep1.ipynb"
-HANDOFF = Path("/cursor/stores/bot/handoff/avo-deep1_v12_run.ipynb")
+HANDOFF = Path("/cursor/stores/bot/handoff/avo-deep1_v13_run.ipynb")
 HANDOFF_ALT = Path(
     "/cursor/stores/store-31d09400-fe3e-4758-b573-7357d1fcae1e/handoff/"
-    "avo-deep1_v12_run.ipynb"
+    "avo-deep1_v13_run.ipynb"
 )
 SRC = ROOT / "src" / "avo_deep1"
 
@@ -326,14 +326,9 @@ def _notebook_data_module() -> str:
             "def load_data() -> pd.DataFrame:\n"
             '    """Загружает CSV из locate_dataset с проверкой SHA-256."""\n'
             "    path = locate_dataset()\n"
-            "    print('Путь:', path.resolve())\n"
             "    digest = _sha256_file(path)\n"
             "    ok = digest == EXPECTED_SHA256\n"
-            "    print(\n"
-            "        'SHA-256:', digest,\n"
-            "        '(ожидается', EXPECTED_SHA256 + ')',\n"
-            "        ok,\n"
-            "    )\n"
+            "    print('SHA-256 совпадает с эталоном:', 'да' if ok else 'нет')\n"
             "    if not ok:\n"
             "        raise DataLoadError(\n"
             '            f"SHA-256 не совпадает: ожидалось {EXPECTED_SHA256}, "\n'

@@ -38,6 +38,24 @@ def split_data(
     }
 
 
+def split_summary_table(
+    splits: dict[str, pd.DataFrame],
+) -> pd.DataFrame:
+    """Таблица размеров выборок и доли класса FAKE."""
+    rows = []
+    for name in ("train", "validation", "test"):
+        part = splits[name]
+        n = len(part)
+        n_fake = int((part["label"] == "FAKE").sum())
+        share_fake = n_fake / n if n else 0.0
+        rows.append({
+            "выборка": name,
+            "число строк": n,
+            "доля FAKE": f"{share_fake:.4f}",
+        })
+    return pd.DataFrame(rows)
+
+
 def check_splits(splits: dict[str, pd.DataFrame]) -> None:
     """Проверяет отсутствие пересечений и наличие обоих классов."""
     keys = ("train", "validation", "test")
